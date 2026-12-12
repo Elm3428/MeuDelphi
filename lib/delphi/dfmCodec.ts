@@ -1,31 +1,7 @@
+import { KNOWN_VCL_TYPE_SET } from './componentRegistry';
 import type { DelphiProject, VclComponent, VclComponentType } from './types';
 
-const KNOWN_VCL_TYPES: Set<string> = new Set([
-  'TForm',
-  'TButton',
-  'TBitBtn',
-  'TSpeedButton',
-  'TLabel',
-  'TEdit',
-  'TMemo',
-  'TCheckBox',
-  'TRadioButton',
-  'TListBox',
-  'TComboBox',
-  'TPanel',
-  'TGroupBox',
-  'TProgressBar',
-  'TStringGrid',
-  'TTimer',
-  'TIBDatabase',
-  'TIBTransaction',
-  'TIBTable',
-  'TIBQuery',
-  'TIBDataSet',
-  'TIBSQL',
-  'TIBStoredProc',
-  'TIBUpdateSQL',
-]);
+const KNOWN_VCL_TYPES = KNOWN_VCL_TYPE_SET;
 
 export function delphiColorToHex(color: string | undefined, fallback = '#D4D0C8'): string {
   if (!color) return fallback;
@@ -148,16 +124,33 @@ export function parseTextDfm(dfmText: string): {
   const stack: Frame[] = [];
   let inListProp: string | null = null;
   let listItems: string[] = [];
+  let inCollection = false;
+  let collectionItemDepth = 0;
   let tabOrderCounter = 0;
 
   for (let idx = 0; idx < lines.length; idx++) {
-    const line = lines[idx].trim();
+    let line = lines[idx].trim();
     if (!line) continue;
+
+    // Ignorar blocos de coleção (Columns = < item ... end >) sem corromper a pilha de objetos
+    if (inCollection) {
+      if (/^item\b/i.test(line)) {
+        collectionItemDepth++;
+      } else if (/^end\b/i.test(line)) {
+        collectionItemDepth = Math.max(0, collectionItemDepth - 1);
+        if (line.endsWith('>') && collectionItemDepth === 0) {
+          inCollection = false;
+        }
+      } else if (line.endsWith('>') && collectionItemDepth === 0) {
+        inCollection = false;
+      }
+      continue;
+    }
 
     if (inListProp) {
       if (line.endsWith(')')) {
         const beforeParen = line.slice(0, -1).trim();
-        if (beforeParen.startsWith("'")) {
+        if (beforeParen.startsWith("'") || beforeParen.startsWith('#')) {
           listItems.push(unquoteDelphiString(beforeParen));
         }
         const top = stack[stack.length - 1];
@@ -170,7 +163,7 @@ export function parseTextDfm(dfmText: string): {
         }
         inListProp = null;
         listItems = [];
-      } else if (line.startsWith("'")) {
+      } else if (line.startsWith("'") || line.startsWith('#')) {
         listItems.push(unquoteDelphiString(line));
       }
       continue;
@@ -191,34 +184,40 @@ export function parseTextDfm(dfmText: string): {
           ? (objClass as VclComponentType)
           : 'TPanel';
         const id = `comp_${objName}_${components.length + 1}`;
+        const newComp: VclComponent = {
+          id,
+          name: objName,
+          type: mappedType,
+          parentId,
+          left: 16,
+          top: 16,
+          width: 100,
+          height: 28,
+          enabled: true,
+          visible: true,
+          tabOrder: tabOrderCounter++,
+          events: {},
+        };
+        // Inserir em pré-ordem (pai antes dos filhos)
+        components.push(newComp);
         stack.push({
           isRoot: false,
           id,
-          comp: {
-            id,
-            name: objName,
-            type: mappedType,
-            parentId,
-            left: 16,
-            top: 16,
-            width: 100,
-            height: 28,
-            enabled: true,
-            visible: true,
-            tabOrder: tabOrderCounter++,
-            events: {},
-          },
+          comp: newComp,
         });
       }
       continue;
     }
 
     if (/^end$/i.test(line)) {
-      const popped = stack.pop();
-      if (popped && !popped.isRoot && popped.comp) {
-        components.push(popped.comp as VclComponent);
-      }
+      stack.pop();
       continue;
+    }
+
+    // Continuação de string multi-linha ('abc' + \n 'def')
+    while (line.endsWith('+') && idx + 1 < lines.length) {
+      idx++;
+      line = line + ' ' + lines[idx].trim();
     }
 
     const eqIdx = line.indexOf('=');
@@ -232,13 +231,22 @@ export function parseTextDfm(dfmText: string): {
       continue;
     }
 
+    if (val === '<') {
+      inCollection = true;
+      collectionItemDepth = 0;
+      continue;
+    }
+    if (val === '<>') {
+      continue;
+    }
+
     const current = stack[stack.length - 1];
     if (!current) continue;
 
     if (current.isRoot) {
       if (key === 'Caption') formCaption = unquoteDelphiString(val);
-      if (key === 'Width' || key === 'ClientWidth') formWidth = Math.max(260, Number(val) || 560);
-      if (key === 'Height' || key === 'ClientHeight') formHeight = Math.max(200, Number(val) || 380);
+      if (key === 'Width' || key === 'ClientWidth') formWidth = Math.max(120, Number(val) || 560);
+      if (key === 'Height' || key === 'ClientHeight') formHeight = Math.max(120, Number(val) || 380);
       if (key === 'Color') formColor = delphiColorToHex(val, '#D4D0C8');
     } else if (current.comp) {
       const c = current.comp;
@@ -310,6 +318,13 @@ export function parseTextDfm(dfmText: string): {
           c.font = { name: c.font?.name || 'MS Sans Serif', size: Number(val) || 8, color: c.font?.color || '#000000', ...c.font };
           c.font.size = Number(val) || 8;
           break;
+        case 'Font.Height': {
+          const px = Math.abs(Number(val) || 11);
+          const pt = Math.max(6, Math.round((px * 72) / 96));
+          c.font = { name: c.font?.name || 'MS Sans Serif', size: pt, color: c.font?.color || '#000000', ...c.font };
+          c.font.size = pt;
+          break;
+        }
         case 'Font.Color':
           c.font = { name: c.font?.name || 'MS Sans Serif', size: c.font?.size || 8, color: delphiColorToHex(val, '#000000') };
           break;
@@ -342,7 +357,25 @@ export function parseTextDfm(dfmText: string): {
  * Real Binary TPF0 DFM Decoder (Delphi 4-7 Binary Resource Stream)
  * TPF0 signature = 0x54 0x50 0x46 0x30
  */
-export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmText: string; bytesConsumed: number } | null {
+function decodeExtended80(bytes: Uint8Array, offset: number): number {
+  // IEEE 754 80-bit extended (little-endian): 8 bytes significand + 2 bytes sign/exponent
+  const view = new DataView(bytes.buffer, bytes.byteOffset + offset, 10);
+  const low = view.getUint32(0, true);
+  const high = view.getUint32(4, true);
+  const expSign = view.getUint16(8, true);
+  const sign = (expSign & 0x8000) !== 0 ? -1 : 1;
+  const exp = expSign & 0x7fff;
+  if (exp === 0 && low === 0 && high === 0) return 0;
+  if (exp === 0x7fff) return sign * Infinity;
+  const mantissa = high * 4294967296 + low;
+  const val = sign * mantissa * Math.pow(2, exp - 16383 - 63);
+  return Number.isFinite(val) ? Number(val.toPrecision(12)) : 0;
+}
+
+export function decodeBinaryTpf0(
+  bytes: Uint8Array,
+  startOffset: number
+): { dfmText: string; bytesConsumed: number; truncated: boolean } | null {
   if (
     startOffset + 6 >= bytes.length ||
     bytes[startOffset] !== 0x54 ||
@@ -354,27 +387,35 @@ export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmT
   }
 
   let pos = startOffset + 4;
-  const maxPos = Math.min(bytes.length, startOffset + 65536);
+  const maxPos = bytes.length;
+  let truncated = false;
   const decoder = new TextDecoder('latin1');
   const utf8Decoder = new TextDecoder('utf-8', { fatal: false });
+  const utf16Decoder = new TextDecoder('utf-16le', { fatal: false });
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const lines: string[] = [];
 
   const readShortStr = (): string | null => {
-    if (pos >= maxPos) return null;
+    if (pos >= maxPos) {
+      truncated = true;
+      return null;
+    }
     const len = bytes[pos++];
-    if (pos + len > maxPos) return null;
+    if (pos + len > maxPos) {
+      truncated = true;
+      return null;
+    }
     const str = decoder.decode(bytes.subarray(pos, pos + len));
     pos += len;
     return str;
   };
 
   const readInt32 = (): number => {
-    if (pos + 4 > maxPos) return 0;
-    const v =
-      bytes[pos] |
-      (bytes[pos + 1] << 8) |
-      (bytes[pos + 2] << 16) |
-      (bytes[pos + 3] << 24);
+    if (pos + 4 > maxPos) {
+      truncated = true;
+      return 0;
+    }
+    const v = view.getInt32(pos, true);
     pos += 4;
     return v;
   };
@@ -382,7 +423,10 @@ export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmT
   const escapeStr = (s: string): string => `'${s.replace(/'/g, "''")}'`;
 
   const readValue = (propName: string, indent: string): boolean => {
-    if (pos >= maxPos) return false;
+    if (pos >= maxPos) {
+      truncated = true;
+      return false;
+    }
     const vaType = bytes[pos++];
     switch (vaType) {
       case 0: // vaNull
@@ -398,30 +442,59 @@ export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmT
             lines.push(`${indent}  ${escapeStr(s)}`);
           } else if (itemType === 12) {
             const len = readInt32();
-            const s = decoder.decode(bytes.subarray(pos, Math.min(maxPos, pos + len)));
-            pos += Math.max(0, len);
+            if (len < 0 || pos + len > maxPos) {
+              truncated = true;
+              break;
+            }
+            const s = decoder.decode(bytes.subarray(pos, pos + len));
+            pos += len;
+            lines.push(`${indent}  ${escapeStr(s)}`);
+          } else if (itemType === 18) {
+            const charCount = readInt32();
+            const byteLen = Math.max(0, charCount * 2);
+            if (pos + byteLen > maxPos) {
+              truncated = true;
+              break;
+            }
+            const s = utf16Decoder.decode(bytes.subarray(pos, pos + byteLen));
+            pos += byteLen;
+            lines.push(`${indent}  ${escapeStr(s)}`);
+          } else if (itemType === 20) {
+            const len = readInt32();
+            if (len < 0 || pos + len > maxPos) {
+              truncated = true;
+              break;
+            }
+            const s = utf8Decoder.decode(bytes.subarray(pos, pos + len));
+            pos += len;
             lines.push(`${indent}  ${escapeStr(s)}`);
           } else {
             break;
           }
         }
         if (pos < maxPos && bytes[pos] === 0) pos++;
+        else if (pos >= maxPos) truncated = true;
         lines.push(`${indent})`);
         return true;
       }
       case 2: {
         // vaInt8
-        if (pos >= maxPos) return false;
-        const val = (bytes[pos] << 24) >> 24;
+        if (pos >= maxPos) {
+          truncated = true;
+          return false;
+        }
+        const val = view.getInt8(pos);
         pos += 1;
         lines.push(`${indent}${propName} = ${val}`);
         return true;
       }
       case 3: {
         // vaInt16
-        if (pos + 2 > maxPos) return false;
-        const raw = bytes[pos] | (bytes[pos + 1] << 8);
-        const val = (raw << 16) >> 16;
+        if (pos + 2 > maxPos) {
+          truncated = true;
+          return false;
+        }
+        const val = view.getInt16(pos, true);
         pos += 2;
         lines.push(`${indent}${propName} = ${val}`);
         return true;
@@ -433,9 +506,14 @@ export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmT
         return true;
       }
       case 5: {
-        // vaExtended (10 bytes)
+        // vaExtended (10 bytes IEEE 80-bit)
+        if (pos + 10 > maxPos) {
+          truncated = true;
+          return false;
+        }
+        const val = decodeExtended80(bytes, pos);
         pos += 10;
-        lines.push(`${indent}${propName} = 0.0`);
+        lines.push(`${indent}${propName} = ${val}`);
         return true;
       }
       case 6: {
@@ -459,7 +537,12 @@ export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmT
       case 10: {
         // vaBinary
         const len = readInt32();
-        pos += Math.max(0, Math.min(len, maxPos - pos));
+        if (len < 0 || pos + len > maxPos) {
+          truncated = true;
+          pos = maxPos;
+        } else {
+          pos += len;
+        }
         lines.push(`${indent}${propName} = {}`);
         return true;
       }
@@ -477,7 +560,10 @@ export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmT
       case 12: {
         // vaLString
         const len = readInt32();
-        if (len < 0 || pos + len > maxPos) return false;
+        if (len < 0 || pos + len > maxPos) {
+          truncated = true;
+          return false;
+        }
         const s = decoder.decode(bytes.subarray(pos, pos + len));
         pos += len;
         lines.push(`${indent}${propName} = ${escapeStr(s)}`);
@@ -487,41 +573,106 @@ export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmT
         lines.push(`${indent}${propName} = nil`);
         return true;
       case 14: {
-        // vaCollection
-        while (pos < maxPos && bytes[pos] !== 0) {
+        // vaCollection: itens são listas de propriedades terminadas por 0, coleção termina com 0
+        if (pos < maxPos && bytes[pos] === 0) {
           pos++;
+          lines.push(`${indent}${propName} = <>`);
+          return true;
         }
-        if (pos < maxPos) pos++;
-        lines.push(`${indent}${propName} = <>`);
+        lines.push(`${indent}${propName} = <`);
+        let itemGuard = 0;
+        while (pos < maxPos && bytes[pos] !== 0 && itemGuard < 512) {
+          itemGuard++;
+          // Prefixo opcional de índice do item (vaInt8/16/32)
+          const maybeIdxType = bytes[pos];
+          if (maybeIdxType === 2 && pos + 2 <= maxPos) pos += 2;
+          else if (maybeIdxType === 3 && pos + 3 <= maxPos) pos += 3;
+          else if (maybeIdxType === 4 && pos + 5 <= maxPos) pos += 5;
+
+          lines.push(`${indent}  item`);
+          let propGuard = 0;
+          while (pos < maxPos && bytes[pos] !== 0 && propGuard < 256) {
+            propGuard++;
+            const itemProp = readShortStr();
+            if (!itemProp) break;
+            if (!readValue(itemProp, `${indent}    `)) break;
+          }
+          if (pos < maxPos && bytes[pos] === 0) pos++;
+          else if (pos >= maxPos) truncated = true;
+          lines.push(`${indent}  end`);
+        }
+        if (pos < maxPos && bytes[pos] === 0) pos++;
+        else if (pos >= maxPos) truncated = true;
+        lines.push(`${indent}>`);
         return true;
       }
       case 15: {
-        // vaSingle (4 bytes)
+        // vaSingle (4 bytes IEEE float32)
+        if (pos + 4 > maxPos) {
+          truncated = true;
+          return false;
+        }
+        const val = Number(view.getFloat32(pos, true).toPrecision(7));
         pos += 4;
-        lines.push(`${indent}${propName} = 0.0`);
+        lines.push(`${indent}${propName} = ${val}`);
+        return true;
+      }
+      case 16: {
+        // vaCurrency (8 bytes int64 / 10000)
+        if (pos + 8 > maxPos) {
+          truncated = true;
+          return false;
+        }
+        const raw = view.getBigInt64(pos, true);
+        pos += 8;
+        lines.push(`${indent}${propName} = ${Number(raw) / 10000}`);
+        return true;
+      }
+      case 17: {
+        // vaDate (8 bytes float64 TDateTime)
+        if (pos + 8 > maxPos) {
+          truncated = true;
+          return false;
+        }
+        const val = view.getFloat64(pos, true);
+        pos += 8;
+        lines.push(`${indent}${propName} = ${Number.isFinite(val) ? val : 0}`);
         return true;
       }
       case 18: {
-        // vaWString
+        // vaWString (UTF-16LE)
         const charCount = readInt32();
         const byteLen = Math.max(0, charCount * 2);
-        pos += Math.min(byteLen, maxPos - pos);
-        lines.push(`${indent}${propName} = ''`);
+        if (pos + byteLen > maxPos) {
+          truncated = true;
+          return false;
+        }
+        const s = utf16Decoder.decode(bytes.subarray(pos, pos + byteLen));
+        pos += byteLen;
+        lines.push(`${indent}${propName} = ${escapeStr(s)}`);
         return true;
       }
-      case 19:
-      case 20: {
-        // vaInt64 / vaUTF8String
-        if (vaType === 19) {
-          pos += 8;
-          lines.push(`${indent}${propName} = 0`);
-        } else {
-          const len = readInt32();
-          if (len < 0 || pos + len > maxPos) return false;
-          const s = utf8Decoder.decode(bytes.subarray(pos, pos + len));
-          pos += len;
-          lines.push(`${indent}${propName} = ${escapeStr(s)}`);
+      case 19: {
+        // vaInt64
+        if (pos + 8 > maxPos) {
+          truncated = true;
+          return false;
         }
+        const val = view.getBigInt64(pos, true);
+        pos += 8;
+        lines.push(`${indent}${propName} = ${val.toString()}`);
+        return true;
+      }
+      case 20: {
+        // vaUTF8String
+        const len = readInt32();
+        if (len < 0 || pos + len > maxPos) {
+          truncated = true;
+          return false;
+        }
+        const s = utf8Decoder.decode(bytes.subarray(pos, pos + len));
+        pos += len;
+        lines.push(`${indent}${propName} = ${escapeStr(s)}`);
         return true;
       }
       default:
@@ -530,14 +681,20 @@ export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmT
   };
 
   const readObject = (depth: number): boolean => {
-    if (pos >= maxPos || depth > 12) return false;
+    if (pos >= maxPos || depth > 16) {
+      if (pos >= maxPos) truncated = true;
+      return false;
+    }
     const indent = '  '.repeat(depth);
 
     // Optional FilerFlags prefix (0xF0..0xFF)
     if ((bytes[pos] & 0xf0) === 0xf0) {
       const flags = bytes[pos++];
       if (flags & 0x02) {
-        // child position
+        if (pos >= maxPos) {
+          truncated = true;
+          return false;
+        }
         const valType = bytes[pos++];
         if (valType === 2) pos += 1;
         else if (valType === 3) pos += 2;
@@ -555,21 +712,23 @@ export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmT
 
     // Properties loop
     let safety = 0;
-    while (pos < maxPos && bytes[pos] !== 0 && safety < 256) {
+    while (pos < maxPos && bytes[pos] !== 0 && safety < 512) {
       safety++;
       const propName = readShortStr();
       if (!propName || !/^[A-Za-z_.0-9]+$/.test(propName)) break;
       if (!readValue(propName, `${indent}  `)) break;
     }
     if (pos < maxPos && bytes[pos] === 0) pos++;
+    else if (pos >= maxPos) truncated = true;
 
     // Children loop
     safety = 0;
-    while (pos < maxPos && bytes[pos] !== 0 && safety < 128) {
+    while (pos < maxPos && bytes[pos] !== 0 && safety < 256) {
       safety++;
       if (!readObject(depth + 1)) break;
     }
     if (pos < maxPos && bytes[pos] === 0) pos++;
+    else if (pos >= maxPos) truncated = true;
 
     lines.push(`${indent}end`);
     return true;
@@ -581,6 +740,7 @@ export function decodeBinaryTpf0(bytes: Uint8Array, startOffset: number): { dfmT
   return {
     dfmText: lines.join('\n'),
     bytesConsumed: pos - startOffset,
+    truncated,
   };
 }
 
@@ -685,7 +845,80 @@ export function serializeToDfm(project: DelphiProject): string {
   return lines.join('\n');
 }
 
-export function syncPascalSourceWithForm(project: DelphiProject): string {
+export interface SyncPascalOptions {
+  rename?: { oldName: string; newName: string };
+  deletedNames?: string[];
+}
+
+function replaceIdentifierOutsideStrings(
+  source: string,
+  oldName: string,
+  newName: string
+): string {
+  // Substitui OldName.Prop por NewName.Prop apenas fora de strings '...' e comentários
+  const escaped = oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const idRegex = new RegExp(`^\\b${escaped}\\b(?=\\s*\\.)`, 'i');
+  let out = '';
+  let i = 0;
+
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === "'") {
+      const start = i++;
+      while (i < source.length) {
+        if (source[i] === "'") {
+          if (source[i + 1] === "'") i += 2;
+          else {
+            i++;
+            break;
+          }
+        } else {
+          i++;
+        }
+      }
+      out += source.slice(start, i);
+    } else if (ch === '{') {
+      const end = source.indexOf('}', i + 1);
+      if (end === -1) {
+        out += source.slice(i);
+        break;
+      }
+      out += source.slice(i, end + 1);
+      i = end + 1;
+    } else if (ch === '(' && source[i + 1] === '*') {
+      const end = source.indexOf('*)', i + 2);
+      if (end === -1) {
+        out += source.slice(i);
+        break;
+      }
+      out += source.slice(i, end + 2);
+      i = end + 2;
+    } else if (ch === '/' && source[i + 1] === '/') {
+      const end = source.indexOf('\n', i + 2);
+      if (end === -1) {
+        out += source.slice(i);
+        break;
+      }
+      out += source.slice(i, end);
+      i = end;
+    } else if (/[A-Za-z_]/.test(ch) && (i === 0 || !/[A-Za-z0-9_]/.test(source[i - 1]))) {
+      const match = idRegex.exec(source.slice(i));
+      if (match) {
+        out += newName;
+        i += match[0].length;
+      } else {
+        out += ch;
+        i++;
+      }
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
+function buildFullPascalTemplate(project: DelphiProject): string {
   const fieldsBlock = project.components
     .map((c) => `    ${c.name}: ${c.type};`)
     .join('\n');
@@ -701,21 +934,11 @@ export function syncPascalSourceWithForm(project: DelphiProject): string {
     .map((fn) => `    procedure ${fn}(Sender: TObject);`)
     .join('\n');
 
-  // If existing pascalSource exists, keep existing implementation bodies where possible
-  const existingBodies: Record<string, string> = {};
-  if (project.pascalSource) {
-    const procRegex = /procedure\s+\w+\.(\w+)\s*\([^)]*\)\s*;([\s\S]*?)(?=\nprocedure\s|\nend\.\s*$)/gi;
-    let m: RegExpExecArray | null;
-    while ((m = procRegex.exec(project.pascalSource)) !== null) {
-      existingBodies[m[1]] = m[0];
-    }
-  }
-
   const implBlocks = Array.from(eventDecls)
-    .map((fn) => {
-      if (existingBodies[fn]) return existingBodies[fn];
-      return `procedure ${project.formClass}.${fn}(Sender: TObject);\nbegin\n  ShowMessage('Evento ${fn} executado!');\nend;`;
-    })
+    .map(
+      (fn) =>
+        `procedure ${project.formClass}.${fn}(Sender: TObject);\nbegin\n  ShowMessage('Evento ${fn} executado!');\nend;`
+    )
     .join('\n\n');
 
   const hasInterBase = project.components.some((c) => c.type.startsWith('TIB'));
@@ -732,8 +955,7 @@ ${usesList}
 
 type
   ${project.formClass} = class(TForm)
-${fieldsBlock}
-${methodDecls ? methodDecls + '\n' : ''}  private
+${fieldsBlock ? fieldsBlock + '\n' : ''}${methodDecls ? methodDecls + '\n' : ''}  private
     { Private declarations }
   public
     { Public declarations }
@@ -747,4 +969,162 @@ implementation
 {$R *.dfm}
 
 ${implBlocks ? implBlocks + '\n\n' : ''}end.`;
+}
+
+export function syncPascalSourceWithForm(
+  project: DelphiProject,
+  options?: SyncPascalOptions
+): string {
+  const src = project.pascalSource;
+  if (!src || !src.trim()) {
+    return buildFullPascalTemplate(project);
+  }
+
+  const classHeaderRegex = new RegExp(
+    `(^[ \\t]*${project.formClass.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=\\s*class\\s*\\(\\s*TForm\\s*\\)[ \\t]*\\r?\\n)([\\s\\S]*?)(\\n[ \\t]*end;)`,
+    'im'
+  );
+  const implMatch = /\bimplementation\b/i.exec(src);
+  const finalEndMatch = /\bend\.\s*$/i.exec(src);
+  const classMatch = classHeaderRegex.exec(src);
+
+  if (!classMatch || !implMatch || !finalEndMatch) {
+    return buildFullPascalTemplate(project);
+  }
+
+  let working = src;
+
+  // 1. Renomeação incremental: apenas campo na seção published e referências Nome.Prop no código
+  if (options?.rename && options.rename.oldName !== options.rename.newName) {
+    const { oldName, newName } = options.rename;
+    const escapedOld = oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const fieldRenameRegex = new RegExp(
+      `^([ \\t]*)${escapedOld}(\\s*:\\s*[A-Za-z_]\\w*\\s*;)`,
+      'im'
+    );
+    working = replaceIdentifierOutsideStrings(working, oldName, newName);
+    working = working.replace(fieldRenameRegex, `$1${newName}$2`);
+  }
+
+  // Reavaliar seção da classe após possível renomeação
+  const nextClassMatch = classHeaderRegex.exec(working);
+  if (!nextClassMatch) {
+    return buildFullPascalTemplate(project);
+  }
+
+  const classHeader = nextClassMatch[1];
+  const classBody = nextClassMatch[2];
+  const classEnd = nextClassMatch[3];
+  const classBodyStart = nextClassMatch.index + classHeader.length;
+  const classBodyEnd = classBodyStart + classBody.length;
+
+  const bodyLines = classBody.split(/\r?\n/);
+  const activeNamesLower = new Set(project.components.map((c) => c.name.toLowerCase()));
+  const deletedLower = new Set((options?.deletedNames ?? []).map((n) => n.toLowerCase()));
+
+  // Identifica o bloco published inicial (antes de private/protected/public/published)
+  let sectionBoundaryIdx = bodyLines.findIndex((line) =>
+    /^\s*(private|protected|public|published)\b/i.test(line)
+  );
+  if (sectionBoundaryIdx === -1) sectionBoundaryIdx = bodyLines.length;
+
+  const keptLines: string[] = [];
+  const declaredFieldNames = new Set<string>();
+  const declaredMethods = new Set<string>();
+  let lastFieldLineIdx = -1;
+
+  for (let idx = 0; idx < bodyLines.length; idx++) {
+    const line = bodyLines[idx];
+    if (idx < sectionBoundaryIdx) {
+      const fieldMatch = /^\s*([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)\s*;\s*$/.exec(line);
+      if (fieldMatch) {
+        const fNameLower = fieldMatch[1].toLowerCase();
+        const fType = fieldMatch[2];
+        const shouldRemove =
+          deletedLower.has(fNameLower) ||
+          (KNOWN_VCL_TYPES.has(fType) && !activeNamesLower.has(fNameLower));
+        if (shouldRemove) {
+          continue;
+        }
+        declaredFieldNames.add(fNameLower);
+        lastFieldLineIdx = keptLines.length;
+      }
+
+      const procDeclMatch = /^\s*procedure\s+([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*;/i.exec(line);
+      if (procDeclMatch) {
+        declaredMethods.add(procDeclMatch[1].toLowerCase());
+      }
+    } else {
+      const procDeclMatch = /^\s*procedure\s+([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*;/i.exec(line);
+      if (procDeclMatch) {
+        declaredMethods.add(procDeclMatch[1].toLowerCase());
+      }
+    }
+    keptLines.push(line);
+  }
+
+  // Inserir apenas campos novos no topo (após último campo existente)
+  const newFieldLines = project.components
+    .filter((c) => !declaredFieldNames.has(c.name.toLowerCase()))
+    .map((c) => `    ${c.name}: ${c.type};`);
+
+  if (newFieldLines.length > 0) {
+    const insertAt = lastFieldLineIdx >= 0 ? lastFieldLineIdx + 1 : 0;
+    keptLines.splice(insertAt, 0, ...newFieldLines);
+  }
+
+  // Coletar handlers declarados nos componentes
+  const eventDecls: string[] = [];
+  const seenEvents = new Set<string>();
+  for (const c of project.components) {
+    for (const fn of Object.values(c.events)) {
+      if (fn && !seenEvents.has(fn.toLowerCase())) {
+        seenEvents.add(fn.toLowerCase());
+        eventDecls.push(fn);
+      }
+    }
+  }
+
+  // Inserir apenas declarações de handlers novos antes de private/public/end
+  const newMethodDecls = eventDecls
+    .filter((fn) => !declaredMethods.has(fn.toLowerCase()))
+    .map((fn) => `    procedure ${fn}(Sender: TObject);`);
+
+  if (newMethodDecls.length > 0) {
+    let boundary = keptLines.findIndex((line) =>
+      /^\s*(private|protected|public|published)\b/i.test(line)
+    );
+    if (boundary === -1) boundary = keptLines.length;
+    keptLines.splice(boundary, 0, ...newMethodDecls);
+  }
+
+  const updatedClassBody = keptLines.join('\n');
+  working =
+    working.slice(0, classBodyStart) + updatedClassBody + working.slice(classBodyEnd);
+
+  // 2. Inserir esqueletos de handlers novos na seção implementation (sem apagar existentes)
+  const nextImplMatch = /\bimplementation\b/i.exec(working);
+  const nextFinalEndMatch = /\bend\.\s*$/i.exec(working);
+  if (nextImplMatch && nextFinalEndMatch) {
+    const implSection = working.slice(nextImplMatch.index, nextFinalEndMatch.index);
+    const missingImpls = eventDecls.filter((fn) => {
+      const escapedFn = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`\\bprocedure\\s+(?:\\w+\\.)?${escapedFn}\\b`, 'i');
+      return !regex.test(implSection);
+    });
+
+    if (missingImpls.length > 0) {
+      const skeletons = missingImpls
+        .map(
+          (fn) =>
+            `procedure ${project.formClass}.${fn}(Sender: TObject);\nbegin\n  ShowMessage('Evento ${fn} executado!');\nend;`
+        )
+        .join('\n\n');
+      const beforeEnd = working.slice(0, nextFinalEndMatch.index).replace(/\s*$/, '\n\n');
+      const endDot = working.slice(nextFinalEndMatch.index);
+      working = `${beforeEnd}${skeletons}\n\n${endDot}`;
+    }
+  }
+
+  return working;
 }

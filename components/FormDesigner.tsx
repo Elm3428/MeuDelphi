@@ -1,9 +1,20 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { Clock, Database, Info, X } from 'lucide-react';
+import React, { useRef } from 'react';
+import {
+  AlignCenterHorizontal,
+  Code2,
+  Grid,
+  Info,
+  MousePointerClick,
+  Trash2,
+  X,
+} from 'lucide-react';
+import VclControlRenderer from '@/components/designer/VclControlRenderer';
+import { useDragResize } from '@/hooks/useDragResize';
+import { useRuntime } from '@/hooks/useRuntime';
+import type { LocalInterBaseConfig } from '@/lib/delphi/localInterbase';
 import type { DelphiProject, VclComponent, VclComponentType } from '@/lib/delphi/types';
-import { executePascalEvent } from '@/lib/delphi/pascalRuntime';
 
 interface FormDesignerProps {
   project: DelphiProject;
@@ -16,9 +27,14 @@ interface FormDesignerProps {
   armedComponent: VclComponentType | null;
   onPlaceArmedComponent: (x: number, y: number) => void;
   onUpdateComponent: (id: string, patch: Partial<VclComponent>) => void;
+  onUpdateForm?: (patch: Partial<DelphiProject>) => void;
+  onDeleteComponent?: (id: string) => void;
   onBindOrJumpEvent: (compId: string, eventKey: keyof VclComponent['events']) => void;
   isRunning: boolean;
   onStopRunning: () => void;
+  hideFooter?: boolean;
+  localDbConfig?: LocalInterBaseConfig;
+  onLocalDbVerifiedChange?: (verified: boolean) => void;
 }
 
 export default function FormDesigner({
@@ -32,519 +48,232 @@ export default function FormDesigner({
   armedComponent,
   onPlaceArmedComponent,
   onUpdateComponent,
+  onUpdateForm,
+  onDeleteComponent,
   onBindOrJumpEvent,
   isRunning,
   onStopRunning,
+  hideFooter = false,
+  localDbConfig,
+  onLocalDbVerifiedChange,
 }: FormDesignerProps) {
   const activeComps = isRunning ? runtimeComponents : project.components;
   const activeCaption = isRunning ? runtimeCaption : project.formCaption;
+  const selectedComp = selectedId
+    ? activeComps.find((c) => c.id === selectedId) ?? null
+    : null;
 
-  const [dragState, setDragState] = useState<{
-    id: string;
-    mode: 'move' | 'resize';
+  const formResizeOriginRef = useRef<{
     startX: number;
     startY: number;
-    origLeft: number;
-    origTop: number;
-    origWidth: number;
-    origHeight: number;
+    startW: number;
+    startH: number;
   } | null>(null);
 
-  const [dialogQueue, setDialogQueue] = useState<string[]>([]);
-  const [runtimeError, setRuntimeError] = useState<string | null>(null);
-
-  const latestCompsRef = useRef(runtimeComponents);
-  const latestCaptionRef = useRef(runtimeCaption);
-
-  useEffect(() => {
-    latestCompsRef.current = runtimeComponents;
-    latestCaptionRef.current = runtimeCaption;
-  }, [runtimeComponents, runtimeCaption]);
-
-  // Handle TTimer ticks when running
-  useEffect(() => {
-    if (!isRunning) return;
-    const activeTimers = runtimeComponents.filter(
-      (c) => c.type === 'TTimer' && c.enabled && c.events.OnTimer
-    );
-    if (activeTimers.length === 0) return;
-
-    const intervals = activeTimers.map((tmr) =>
-      setInterval(() => {
-        const currentComps = latestCompsRef.current;
-        const stillActive = currentComps.find((x) => x.id === tmr.id);
-        if (!stillActive || !stillActive.enabled || !stillActive.events.OnTimer) return;
-
-        const res = executePascalEvent(
-          project.pascalSource,
-          stillActive.events.OnTimer,
-          currentComps,
-          stillActive.name,
-          {
-            formCaption: latestCaptionRef.current,
-            setFormCaption: onSetRuntimeCaption,
-          }
-        );
-        onSetRuntimeComponents(res.updatedComponents);
-        if (res.messages.length > 0) {
-          setDialogQueue((prev) => [...prev, ...res.messages]);
-        }
-        if (res.error) setRuntimeError(res.error);
-        if (res.shouldClose) onStopRunning();
-      }, Math.max(150, tmr.interval ?? 1000))
-    );
-
-    return () => {
-      intervals.forEach(clearInterval);
-    };
-  }, [
+  const {
+    dialogQueue,
+    runtimeError,
+    triggerRuntimeEvent,
+    updateRuntimeField,
+    dismissDialog,
+    dismissError,
+  } = useRuntime({
+    pascalSource: project.pascalSource,
     isRunning,
     runtimeComponents,
-    project.pascalSource,
+    runtimeCaption,
     onSetRuntimeComponents,
     onSetRuntimeCaption,
     onStopRunning,
-  ]);
+    localDbConfig,
+    onLocalDbVerifiedChange,
+  });
 
-  // Dragging & resizing handlers in Design Mode
-  useEffect(() => {
-    if (!dragState || isRunning) return;
-    const handleMove = (e: MouseEvent) => {
-      const dx = e.clientX - dragState.startX;
-      const dy = e.clientY - dragState.startY;
-      const snap = (v: number) => Math.round(v / 8) * 8;
-      if (dragState.mode === 'move') {
-        onUpdateComponent(dragState.id, {
-          left: Math.max(0, snap(dragState.origLeft + dx)),
-          top: Math.max(0, snap(dragState.origTop + dy)),
-        });
-      } else {
-        onUpdateComponent(dragState.id, {
-          width: Math.max(24, snap(dragState.origWidth + dx)),
-          height: Math.max(20, snap(dragState.origHeight + dy)),
-        });
-      }
-    };
-    const handleUp = () => setDragState(null);
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
-    return () => {
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
-    };
-  }, [dragState, isRunning, onUpdateComponent]);
+  const [isEditingFormCaption, setIsEditingFormCaption] = React.useState(false);
+  const [formCaptionDraft, setFormCaptionDraft] = React.useState('');
 
-  const triggerRuntimeEvent = (
-    comp: VclComponent,
-    eventKey: keyof VclComponent['events'],
-    overrideComps?: VclComponent[]
-  ) => {
-    const handler = comp.events[eventKey];
-    if (!handler) return;
-    const res = executePascalEvent(
-      project.pascalSource,
-      handler,
-      overrideComps ?? latestCompsRef.current,
-      comp.name,
-      {
-        formCaption: latestCaptionRef.current,
-        setFormCaption: onSetRuntimeCaption,
-      }
-    );
-    onSetRuntimeComponents(res.updatedComponents);
-    if (res.messages.length > 0) {
-      setDialogQueue((prev) => [...prev, ...res.messages]);
+  const { startMove, startResize } = useDragResize(isRunning, onUpdateComponent);
+
+  const commitFormCaption = () => {
+    if (onUpdateForm) {
+      onUpdateForm({ formCaption: formCaptionDraft });
     }
-    if (res.error) setRuntimeError(res.error);
-    if (res.shouldClose) onStopRunning();
+    setIsEditingFormCaption(false);
   };
 
-  const updateRuntimeField = (id: string, patch: Partial<VclComponent>) => {
-    const next = latestCompsRef.current.map((c) => (c.id === id ? { ...c, ...patch } : c));
-    onSetRuntimeComponents(next);
-    return next;
+  const handleStartFormResize = (e: React.MouseEvent) => {
+    if (isRunning || !onUpdateForm) return;
+    e.preventDefault();
+    e.stopPropagation();
+    formResizeOriginRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startW: project.formWidth,
+      startH: project.formHeight,
+    };
+
+    const onMouseMove = (ev: MouseEvent) => {
+      if (!formResizeOriginRef.current) return;
+      const dx = ev.clientX - formResizeOriginRef.current.startX;
+      const dy = ev.clientY - formResizeOriginRef.current.startY;
+      const nextW = Math.max(280, Math.min(960, Math.round((formResizeOriginRef.current.startW + dx) / 8) * 8));
+      const nextH = Math.max(220, Math.min(720, Math.round((formResizeOriginRef.current.startH + dy) / 8) * 8));
+      onUpdateForm({ formWidth: nextW, formHeight: nextH });
+    };
+
+    const onMouseUp = () => {
+      formResizeOriginRef.current = null;
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
   };
 
-  const isNonVisualComponent = (type: VclComponent['type']) =>
-    type === 'TTimer' || type.startsWith('TIB');
+  const snapSelectedToGrid = () => {
+    if (isRunning || !selectedComp) return;
+    onUpdateComponent(selectedComp.id, {
+      left: Math.round(selectedComp.left / 8) * 8,
+      top: Math.round(selectedComp.top / 8) * 8,
+      width: Math.max(16, Math.round(selectedComp.width / 8) * 8),
+      height: Math.max(16, Math.round(selectedComp.height / 8) * 8),
+    });
+  };
 
-  const renderControl = (comp: VclComponent) => {
-    const isNonVisual = isNonVisualComponent(comp.type);
-    if (isRunning && !comp.visible) return null;
-    if (isRunning && isNonVisual) return null;
-
-    const isSelected = !isRunning && selectedId === comp.id;
-
-    const commonStyle: React.CSSProperties = {
-      left: `${comp.left}px`,
-      top: `${comp.top}px`,
-      width: isNonVisual ? '32px' : `${comp.width}px`,
-      height: isNonVisual ? '32px' : `${comp.height}px`,
-      fontFamily: 'Tahoma, "MS Sans Serif", Arial, sans-serif',
-      fontSize: comp.font?.size ? `${Math.max(11, comp.font.size + 3)}px` : '12px',
-      fontWeight: comp.font?.bold ? 700 : 400,
-      color: comp.font?.color || '#0F172A',
-      opacity: !isRunning && !comp.visible ? 0.45 : 1,
-    };
-
-    const handleDesignMouseDown = (e: React.MouseEvent) => {
-      if (isRunning) return;
-      e.stopPropagation();
-      onSelectId(comp.id);
-      setDragState({
-        id: comp.id,
-        mode: 'move',
-        startX: e.clientX,
-        startY: e.clientY,
-        origLeft: comp.left,
-        origTop: comp.top,
-        origWidth: comp.width,
-        origHeight: comp.height,
-      });
-    };
-
-    const handleDesignDoubleClick = (e: React.MouseEvent) => {
-      if (isRunning) return;
-      e.stopPropagation();
-      const defaultEv: keyof VclComponent['events'] =
-        comp.type === 'TEdit' || comp.type === 'TComboBox'
-          ? 'OnChange'
-          : comp.type === 'TTimer'
-          ? 'OnTimer'
-          : 'OnClick';
-      onBindOrJumpEvent(comp.id, defaultEv);
-    };
-
-    let body: React.ReactNode = null;
-
-    switch (comp.type) {
-      case 'TButton':
-      case 'TBitBtn':
-      case 'TSpeedButton':
-        body = (
-          <button
-            type="button"
-            disabled={isRunning && !comp.enabled}
-            onClick={() => isRunning && triggerRuntimeEvent(comp, 'OnClick')}
-            className="w-full h-full bg-[#D4D0C8] text-slate-900 win98-bevel-out active:win98-bevel-in flex items-center justify-center px-2 text-xs select-none disabled:opacity-50 cursor-pointer"
-          >
-            {comp.caption || comp.name}
-          </button>
-        );
-        break;
-
-      case 'TLabel':
-        body = (
-          <div className="w-full h-full flex items-center select-none whitespace-pre-wrap leading-tight">
-            {comp.caption ?? comp.name}
-          </div>
-        );
-        break;
-
-      case 'TEdit':
-        body = (
-          <input
-            type="text"
-            readOnly={!isRunning || comp.readOnly}
-            disabled={isRunning && !comp.enabled}
-            value={comp.text ?? ''}
-            onChange={(e) => {
-              if (!isRunning) return;
-              const next = updateRuntimeField(comp.id, { text: e.target.value });
-              triggerRuntimeEvent(comp, 'OnChange', next);
-            }}
-            style={{ backgroundColor: comp.color || '#FFFFFF' }}
-            className="w-full h-full px-1.5 text-xs win98-bevel-in focus:outline-none text-slate-900"
-          />
-        );
-        break;
-
-      case 'TMemo':
-        body = (
-          <textarea
-            readOnly={!isRunning || comp.readOnly}
-            disabled={isRunning && !comp.enabled}
-            value={(comp.lines ?? []).join('\n')}
-            onChange={(e) => {
-              if (!isRunning) return;
-              const next = updateRuntimeField(comp.id, { lines: e.target.value.split('\n') });
-              triggerRuntimeEvent(comp, 'OnChange', next);
-            }}
-            style={{ backgroundColor: comp.color || '#FFFFFF' }}
-            className="w-full h-full p-1.5 text-xs win98-bevel-in resize-none focus:outline-none text-slate-900 font-mono"
-          />
-        );
-        break;
-
-      case 'TCheckBox':
-        body = (
-          <label className="w-full h-full flex items-center gap-1.5 text-xs text-slate-900 select-none cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(comp.checked)}
-              disabled={!isRunning || !comp.enabled}
-              onChange={(e) => {
-                if (!isRunning) return;
-                const next = updateRuntimeField(comp.id, { checked: e.target.checked });
-                triggerRuntimeEvent(comp, 'OnClick', next);
-              }}
-              className="w-3.5 h-3.5 accent-blue-700"
-            />
-            <span className="truncate">{comp.caption || comp.name}</span>
-          </label>
-        );
-        break;
-
-      case 'TRadioButton':
-        body = (
-          <label className="w-full h-full flex items-center gap-1.5 text-xs text-slate-900 select-none cursor-pointer">
-            <input
-              type="radio"
-              checked={Boolean(comp.checked)}
-              disabled={!isRunning || !comp.enabled}
-              onChange={(e) => {
-                if (!isRunning) return;
-                const next = updateRuntimeField(comp.id, { checked: e.target.checked });
-                triggerRuntimeEvent(comp, 'OnClick', next);
-              }}
-              className="w-3.5 h-3.5 accent-blue-700"
-            />
-            <span className="truncate">{comp.caption || comp.name}</span>
-          </label>
-        );
-        break;
-
-      case 'TListBox':
-        body = (
-          <div
-            style={{ backgroundColor: comp.color || '#FFFFFF' }}
-            className="w-full h-full win98-bevel-in overflow-y-auto p-0.5 text-xs text-slate-900"
-          >
-            {(comp.items ?? []).map((item, idx) => {
-              const active = comp.itemIndex === idx;
-              return (
-                <div
-                  key={`${comp.id}-item-${idx}`}
-                  onClick={() => {
-                    if (!isRunning) return;
-                    const next = updateRuntimeField(comp.id, { itemIndex: idx });
-                    triggerRuntimeEvent(comp, 'OnClick', next);
-                  }}
-                  onDoubleClick={() => isRunning && triggerRuntimeEvent(comp, 'OnDblClick')}
-                  className={`px-1.5 py-0.5 truncate cursor-pointer ${
-                    active ? 'bg-[#0A246A] text-white' : 'hover:bg-slate-100'
-                  }`}
-                >
-                  {item}
-                </div>
-              );
-            })}
-          </div>
-        );
-        break;
-
-      case 'TComboBox':
-        body = (
-          <select
-            disabled={!isRunning || !comp.enabled}
-            value={comp.text ?? ''}
-            onChange={(e) => {
-              if (!isRunning) return;
-              const next = updateRuntimeField(comp.id, { text: e.target.value });
-              triggerRuntimeEvent(comp, 'OnChange', next);
-            }}
-            style={{ backgroundColor: comp.color || '#FFFFFF' }}
-            className="w-full h-full px-1 text-xs win98-bevel-in text-slate-900 focus:outline-none"
-          >
-            {comp.text && !(comp.items ?? []).includes(comp.text) && (
-              <option value={comp.text}>{comp.text}</option>
-            )}
-            {(comp.items ?? []).map((item, idx) => (
-              <option key={`${comp.id}-opt-${idx}`} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        );
-        break;
-
-      case 'TPanel':
-        body = (
-          <div
-            style={{
-              backgroundColor: comp.color || '#D4D0C8',
-              color: comp.font?.color || (comp.color === '#1E3A8A' ? '#FFFFFF' : '#0F172A'),
-            }}
-            className="w-full h-full win98-bevel-out flex items-center justify-center px-3 text-xs select-none"
-          >
-            {comp.caption}
-          </div>
-        );
-        break;
-
-      case 'TGroupBox':
-        body = (
-          <fieldset className="w-full h-full border border-slate-400 rounded-xs px-2 pb-2 pt-0">
-            <legend className="px-1 text-xs text-slate-800">{comp.caption || comp.name}</legend>
-          </fieldset>
-        );
-        break;
-
-      case 'TProgressBar': {
-        const min = comp.min ?? 0;
-        const max = Math.max(min + 1, comp.max ?? 100);
-        const pos = Math.max(min, Math.min(max, comp.position ?? 0));
-        const pct = ((pos - min) / (max - min)) * 100;
-        body = (
-          <div className="w-full h-full bg-[#D4D0C8] win98-bevel-in p-0.5 overflow-hidden">
-            <div
-              style={{ width: `${pct}%` }}
-              className="h-full bg-[#0A246A] transition-all duration-150"
-            />
-          </div>
-        );
-        break;
-      }
-
-      case 'TStringGrid':
-        body = (
-          <div className="w-full h-full bg-white win98-bevel-in overflow-hidden text-[11px]">
-            <div className="grid grid-cols-3 bg-[#D4D0C8] border-b border-slate-400 font-semibold">
-              <div className="px-1.5 py-0.5 border-r border-slate-400">Col 0</div>
-              <div className="px-1.5 py-0.5 border-r border-slate-400">Col 1</div>
-              <div className="px-1.5 py-0.5">Col 2</div>
-            </div>
-            {[0, 1, 2].map((r) => (
-              <div key={r} className="grid grid-cols-3 border-b border-slate-200">
-                <div className="px-1.5 py-0.5 bg-[#D4D0C8] border-r border-slate-400">Row {r + 1}</div>
-                <div className="px-1.5 py-0.5 border-r border-slate-200 text-slate-600">—</div>
-                <div className="px-1.5 py-0.5 text-slate-600">—</div>
-              </div>
-            ))}
-          </div>
-        );
-        break;
-
-      case 'TTimer':
-        body = (
-          <div
-            title={`${comp.name}: TTimer (Interval=${comp.interval ?? 1000}ms)`}
-            className="w-8 h-8 bg-[#D4D0C8] win98-bevel-out flex items-center justify-center text-slate-800"
-          >
-            <Clock className="w-4 h-4" />
-          </div>
-        );
-        break;
-
-      case 'TIBDatabase':
-      case 'TIBTransaction':
-      case 'TIBTable':
-      case 'TIBQuery':
-      case 'TIBDataSet':
-      case 'TIBSQL':
-      case 'TIBStoredProc':
-      case 'TIBUpdateSQL':
-        body = (
-          <div
-            title={`${comp.name}: ${comp.type}`}
-            className="w-8 h-8 bg-[#D4D0C8] win98-bevel-out flex flex-col items-center justify-center text-amber-900"
-          >
-            <Database className="w-3.5 h-3.5" />
-            <span className="text-[7px] font-bold leading-none tracking-tighter mt-0.5">
-              {comp.type.replace('TIB', '').slice(0, 4).toUpperCase()}
-            </span>
-          </div>
-        );
-        break;
-    }
-
-    return (
-      <div
-        key={comp.id}
-        style={commonStyle}
-        onMouseDown={handleDesignMouseDown}
-        onDoubleClick={handleDesignDoubleClick}
-        className={`absolute ${
-          !isRunning ? 'cursor-move' : ''
-        } ${isSelected ? 'ring-1 ring-slate-900 z-20' : 'z-10'}`}
-      >
-        <div className={`w-full h-full ${!isRunning ? 'pointer-events-none' : ''}`}>{body}</div>
-
-        {/* Delphi 7 8-point Selection Handles */}
-        {isSelected && (
-          <>
-            <span className="absolute -top-1 -left-1 w-2 h-2 bg-slate-900" />
-            <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-900" />
-            <span className="absolute -top-1 -right-1 w-2 h-2 bg-slate-900" />
-            <span className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-2 bg-slate-900" />
-            <span className="absolute top-1/2 -right-1 -translate-y-1/2 w-2 h-2 bg-slate-900" />
-            <span className="absolute -bottom-1 -left-1 w-2 h-2 bg-slate-900" />
-            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-900" />
-            <span
-              onMouseDown={(e) => {
-                e.stopPropagation();
-                setDragState({
-                  id: comp.id,
-                  mode: 'resize',
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  origLeft: comp.left,
-                  origTop: comp.top,
-                  origWidth: comp.width,
-                  origHeight: comp.height,
-                });
-              }}
-              className="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-blue-700 border border-white cursor-nwse-resize"
-            />
-          </>
-        )}
-      </div>
-    );
+  const centerSelectedHorizontal = () => {
+    if (isRunning || !selectedComp) return;
+    const centeredLeft = Math.max(0, Math.round((project.formWidth - selectedComp.width) / 16) * 8);
+    onUpdateComponent(selectedComp.id, { left: centeredLeft });
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg flex flex-col overflow-hidden h-full min-h-[540px]">
-      {/* Canvas Header Bar */}
-      <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-xs text-slate-700">
-          <span className="font-semibold text-slate-900">
-            {isRunning ? `Executando ${project.projectName}` : `Form Designer — ${project.formName} (${project.formClass})`}
-          </span>
-          <span aria-hidden="true" className="text-slate-400">·</span>
-          <span className="font-mono text-slate-500 tabular-nums">
-            {project.formWidth}×{project.formHeight}px
-          </span>
-          <span aria-hidden="true" className="text-slate-400">·</span>
-          <span className="text-slate-600 tabular-nums">
-            {activeComps.length} componentes
-          </span>
+    <div className="flex-1 flex flex-col overflow-hidden min-h-[420px]">
+      {/* Mini-toolbar do Form Designer (estilo faixa acima do Form1 na Figura 8.2) */}
+      <div className="px-2.5 py-1 bg-ide-elevated border-b border-ide-border flex items-center justify-between gap-2 text-[11px] shrink-0">
+        <div className="flex items-center gap-1 overflow-x-auto">
+          <button
+            type="button"
+            disabled={isRunning || !selectedComp}
+            onClick={snapSelectedToGrid}
+            title="Alinhar componente selecionado à grade (8px)"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-ide-surface border border-ide-border hover:border-ide-border-strong text-ide-text disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+          >
+            <Grid className="w-3 h-3 text-ide-muted" />
+            <span className="hidden sm:inline">Grade 8px</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isRunning || !selectedComp}
+            onClick={centerSelectedHorizontal}
+            title="Centralizar horizontalmente no formulário"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-ide-surface border border-ide-border hover:border-ide-border-strong text-ide-text disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+          >
+            <AlignCenterHorizontal className="w-3 h-3 text-ide-muted" />
+            <span className="hidden sm:inline">Centralizar</span>
+          </button>
+
+          {selectedComp && (
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={() => onBindOrJumpEvent(selectedComp.id, 'OnClick')}
+              title="Gerar / Editar handler OnClick no código Pascal"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-ide-surface border border-ide-border hover:border-ide-border-strong text-ide-text disabled:opacity-45 cursor-pointer whitespace-nowrap"
+            >
+              <Code2 className="w-3 h-3 text-ide-blue" />
+              <span className="hidden md:inline">Evento Pascal</span>
+            </button>
+          )}
+
+          {selectedComp && onDeleteComponent && (
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={() => onDeleteComponent(selectedComp.id)}
+              title={`Excluir ${selectedComp.name} (Delete)`}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-ide-surface border border-ide-border hover:border-ide-red text-ide-red disabled:opacity-45 cursor-pointer whitespace-nowrap"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span className="hidden md:inline">Excluir</span>
+            </button>
+          )}
         </div>
 
-        <div className="text-xs text-slate-500 hidden sm:block">
+        <span className="text-ide-muted truncate hidden sm:inline">
           {isRunning
-            ? 'Modo Runtime ativo: clique nos controles para executar Object Pascal'
+            ? 'Modo Runtime: interaja com os controles'
             : armedComponent
-            ? `Clique no formulário para posicionar ${armedComponent}`
-            : 'Arraste para mover · Duplo clique para editar evento'}
-        </div>
+            ? `Clique no Form para inserir ${armedComponent}`
+            : 'Duplo clique para editar texto · Arraste para mover'}
+        </span>
       </div>
 
-      {/* Main Form Workspace Area */}
-      <div className="flex-1 bg-slate-100 p-6 overflow-auto flex items-start justify-center relative">
-        {/* Classic Windows / Delphi 7 Form Window */}
+      {/* Área do Form Designer: formulário Win32 com 8 handles de seleção no canto superior esquerdo */}
+      <div className="flex-1 ide-canvas-dots p-5 sm:p-7 overflow-auto flex items-start justify-start relative">
         <div
           style={{
             width: `${project.formWidth}px`,
             minHeight: `${project.formHeight}px`,
           }}
-          className="bg-[#D4D0C8] win98-bevel-out shadow-lg flex flex-col shrink-0 relative"
+          className="bg-[#D4D0C8] win98-bevel-out shadow-[0_12px_30px_-8px_rgba(0,0,0,0.35)] flex flex-col shrink-0 relative"
         >
-          {/* Win32 Title Bar */}
-          <div className="h-7 px-2 bg-gradient-to-r from-[#0A246A] to-[#A6CAF0] flex items-center justify-between select-none">
-            <span className="text-xs font-bold text-white truncate tracking-tight">
-              {activeCaption}
-            </span>
-            <div className="flex items-center gap-0.5">
+          {/* 8 alças de seleção clássicas ao redor da borda do Form1 (como na Figura 8.2) */}
+          {!isRunning && (
+            <>
+              <span aria-hidden="true" className="absolute -top-1.5 -left-1.5 w-2 h-2 bg-[#1F2937] border border-white pointer-events-none" />
+              <span aria-hidden="true" className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-2 h-2 bg-[#1F2937] border border-white pointer-events-none" />
+              <span aria-hidden="true" className="absolute -top-1.5 -right-1.5 w-2 h-2 bg-[#1F2937] border border-white pointer-events-none" />
+              <span aria-hidden="true" className="absolute top-1/2 -left-1.5 -translate-y-1/2 w-2 h-2 bg-[#1F2937] border border-white pointer-events-none" />
+              <span aria-hidden="true" className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-2 h-2 bg-[#1F2937] border border-white pointer-events-none" />
+              <span aria-hidden="true" className="absolute -bottom-1.5 -left-1.5 w-2 h-2 bg-[#1F2937] border border-white pointer-events-none" />
+              <span aria-hidden="true" className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-2 h-2 bg-[#1F2937] border border-white pointer-events-none" />
+              <span
+                title="Arraste para redimensionar o formulário"
+                onMouseDown={handleStartFormResize}
+                className="absolute -bottom-1.5 -right-1.5 w-2.5 h-2.5 bg-[#0A246A] border border-white cursor-nwse-resize z-30"
+              />
+            </>
+          )}
+
+          {/* Win32 Title Bar (preservada retrô Delphi 7; duplo clique edita Caption do Form) */}
+          <div
+            onDoubleClick={() => {
+              if (isRunning || !onUpdateForm) return;
+              setFormCaptionDraft(project.formCaption);
+              setIsEditingFormCaption(true);
+            }}
+            title={!isRunning && onUpdateForm ? 'Duplo clique para editar o título do formulário' : undefined}
+            className="h-7 px-2 bg-gradient-to-r from-[#0A246A] to-[#A6CAF0] flex items-center justify-between select-none"
+          >
+            {!isRunning && isEditingFormCaption ? (
+              <input
+                type="text"
+                autoFocus
+                aria-label="Editar título do formulário"
+                value={formCaptionDraft}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setFormCaptionDraft(e.target.value)}
+                onBlur={commitFormCaption}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitFormCaption();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setIsEditingFormCaption(false);
+                  }
+                }}
+                className="flex-1 mr-2 h-5 px-1.5 text-xs font-bold bg-white text-slate-900 border border-[#0A246A] focus:outline-none"
+              />
+            ) : (
+              <span className="text-xs font-bold text-white truncate tracking-tight">
+                {activeCaption}
+              </span>
+            )}
+            <div className="flex items-center gap-0.5 shrink-0">
               <span className="w-4 h-4 bg-[#D4D0C8] win98-bevel-out text-[10px] font-bold text-slate-900 flex items-center justify-center">
                 _
               </span>
@@ -562,7 +291,7 @@ export default function FormDesigner({
             </div>
           </div>
 
-          {/* Client Area */}
+          {/* Client Area (preservada retrô #D4D0C8 + vcl-grid-bg) */}
           <div
             onMouseDown={(e) => {
               if (isRunning) return;
@@ -578,23 +307,49 @@ export default function FormDesigner({
             style={{
               backgroundColor: isRunning ? project.formColor : undefined,
             }}
-            className={`relative flex-1 overflow-hidden ${
-              !isRunning ? 'vcl-grid-bg' : ''
-            } ${armedComponent && !isRunning ? 'cursor-crosshair' : ''}`}
+            className={`relative flex-1 overflow-hidden ${!isRunning ? 'vcl-grid-bg' : ''} ${
+              armedComponent && !isRunning ? 'cursor-crosshair' : ''
+            }`}
           >
-            {activeComps.map(renderControl)}
+            {activeComps.length === 0 && !isRunning && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center pointer-events-none">
+                <MousePointerClick className="w-6 h-6 text-slate-700/70 mb-2" />
+                <p className="text-xs font-medium text-slate-800 bg-[#D4D0C8]/90 px-3 py-1.5 border border-slate-400/70 rounded">
+                  Selecione um componente na paleta acima para começar
+                </p>
+              </div>
+            )}
+
+            {activeComps
+              .filter((c) => !c.parentId || !activeComps.some((p) => p.id === c.parentId))
+              .map((comp) => (
+                <VclControlRenderer
+                  key={comp.id}
+                  comp={comp}
+                  allComponents={activeComps}
+                  isRunning={isRunning}
+                  selectedId={selectedId}
+                  onSelectId={onSelectId}
+                  onStartMove={startMove}
+                  onStartResize={startResize}
+                  onUpdateComponent={onUpdateComponent}
+                  onBindOrJumpEvent={onBindOrJumpEvent}
+                  onTriggerRuntimeEvent={triggerRuntimeEvent}
+                  onUpdateRuntimeField={updateRuntimeField}
+                />
+              ))}
           </div>
         </div>
 
-        {/* Authentic Delphi ShowMessage Dialog Overlay */}
+        {/* Diálogo clássico ShowMessage do Delphi 7 */}
         {isRunning && dialogQueue.length > 0 && (
-          <div className="absolute inset-0 bg-slate-900/25 flex items-center justify-center z-40 p-4">
-            <div className="w-full max-w-sm bg-[#D4D0C8] win98-bevel-out shadow-xl">
+          <div className="absolute inset-0 bg-black/45 flex items-center justify-center z-40 p-4">
+            <div className="w-full max-w-sm bg-[#D4D0C8] win98-bevel-out shadow-2xl">
               <div className="h-7 px-2 bg-[#0A246A] text-white text-xs font-bold flex items-center justify-between">
                 <span>{project.projectName.replace('.dpr', '')}</span>
                 <button
                   type="button"
-                  onClick={() => setDialogQueue((q) => q.slice(1))}
+                  onClick={dismissDialog}
                   className="w-4 h-4 bg-[#D4D0C8] win98-bevel-out text-slate-900 flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-3 h-3" />
@@ -611,7 +366,7 @@ export default function FormDesigner({
               <div className="pb-3 px-4 flex justify-center">
                 <button
                   type="button"
-                  onClick={() => setDialogQueue((q) => q.slice(1))}
+                  onClick={dismissDialog}
                   className="px-6 py-1 bg-[#D4D0C8] win98-bevel-out text-xs font-medium text-slate-900 cursor-pointer"
                 >
                   OK
@@ -623,16 +378,50 @@ export default function FormDesigner({
       </div>
 
       {isRunning && runtimeError && (
-        <div className="px-4 py-2 bg-red-50 border-t border-red-200 text-xs text-red-800 flex items-center justify-between gap-2">
-          <span>Erro de execução Pascal: {runtimeError}</span>
+        <div className="px-4 py-2 bg-ide-red/15 border-t border-ide-red/40 text-xs text-ide-red flex items-center justify-between gap-2 shrink-0">
+          <span>Erro: {runtimeError}</span>
           <button
             type="button"
-            onClick={() => setRuntimeError(null)}
-            className="text-red-700 underline cursor-pointer"
+            onClick={dismissError}
+            className="text-ide-text underline cursor-pointer shrink-0"
           >
             Dispensar
           </button>
         </div>
+      )}
+
+      {!hideFooter && (
+        <footer className="px-3 py-1.5 bg-ide-elevated border-t border-ide-border text-[11px] font-mono text-ide-muted flex flex-wrap items-center justify-between gap-x-4 gap-y-1 tabular-nums shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-ide-text">{activeComps.length} componentes</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Formulário {project.formWidth}×{project.formHeight} px
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedComp ? (
+              <>
+                <span className="text-ide-accent font-semibold">
+                  {selectedComp.name}: {selectedComp.type}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  x={Math.round(selectedComp.left)}, y={Math.round(selectedComp.top)}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {Math.round(selectedComp.width)}×{Math.round(selectedComp.height)}
+                </span>
+              </>
+            ) : (
+              <span>
+                Selecionado: {project.formName}: {project.formClass}
+              </span>
+            )}
+          </div>
+        </footer>
       )}
     </div>
   );

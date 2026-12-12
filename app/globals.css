@@ -1,24 +1,138 @@
 @import "tailwindcss";
 
-@theme {
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --ide-bg: #d4d0c8;
+  --ide-designer-bg: #dadada;
+  --ide-surface: #ffffff;
+  --ide-elevated: #ece9d8;
+  --ide-code-bg: #ffffff;
+  --ide-code-gutter: #f3f1ea;
+  --ide-code-text: #1e293b;
+  --ide-border: #aca899;
+  --ide-border-strong: #7f7c72;
+  --ide-text: #111827;
+  --ide-text-muted: #52525b;
+  --ide-accent: #0a246a;
+  --ide-accent-fg: #ffffff;
+  --ide-accent-soft: rgba(10, 36, 106, 0.12);
+  --ide-blue: #1d4ed8;
+  --ide-green: #15803d;
+  --ide-red: #dc2626;
+  --ide-amber: #b45309;
+  --ide-grid-dot: rgba(71, 85, 105, 0.12);
+}
+
+html.dark {
+  --ide-bg: #0f1419;
+  --ide-designer-bg: #0f1419;
+  --ide-surface: #161c24;
+  --ide-elevated: #1d2530;
+  --ide-code-bg: #0d1117;
+  --ide-code-gutter: #0d1117;
+  --ide-code-text: #e6edf3;
+  --ide-border: #2a3441;
+  --ide-border-strong: #374354;
+  --ide-text: #e6edf3;
+  --ide-text-muted: #8b98a9;
+  --ide-accent: #f59e0b;
+  --ide-accent-fg: #0f1419;
+  --ide-accent-soft: rgba(245, 158, 11, 0.14);
+  --ide-blue: #3b82f6;
+  --ide-green: #22c55e;
+  --ide-red: #ef4444;
+  --ide-amber: #f59e0b;
+  --ide-grid-dot: rgba(139, 152, 169, 0.16);
+}
+
+@theme inline {
   --font-display: var(--font-display), system-ui, sans-serif;
   --font-sans: var(--font-sans), system-ui, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-ide-bg: var(--ide-bg);
+  --color-ide-surface: var(--ide-surface);
+  --color-ide-elevated: var(--ide-elevated);
+  --color-ide-code: var(--ide-code-bg);
+  --color-ide-gutter: var(--ide-code-gutter);
+  --color-ide-code-text: var(--ide-code-text);
+  --color-ide-border: var(--ide-border);
+  --color-ide-border-strong: var(--ide-border-strong);
+  --color-ide-text: var(--ide-text);
+  --color-ide-muted: var(--ide-text-muted);
+  --color-ide-accent: var(--ide-accent);
+  --color-ide-accent-fg: var(--ide-accent-fg);
+  --color-ide-blue: var(--ide-blue);
+  --color-ide-green: var(--ide-green);
+  --color-ide-red: var(--ide-red);
+  --color-ide-amber: var(--ide-amber);
 }
 
 @layer base {
+  html {
+    color-scheme: light;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ide-border-strong) var(--ide-elevated);
+  }
+
+  html.dark {
+    color-scheme: dark;
+    scrollbar-color: var(--ide-border-strong) var(--ide-bg);
+  }
+
   body {
+    background-color: var(--ide-bg);
+    color: var(--ide-text);
     font-family: var(--font-sans);
   }
-  h1, h2, h3, h4 {
+
+  h1,
+  h2,
+  h3,
+  h4 {
     font-family: var(--font-display);
   }
-  code, pre, .font-mono {
+
+  code,
+  pre,
+  .font-mono {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+
+  *:focus-visible {
+    outline: 2px solid var(--ide-accent);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--ide-elevated);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--ide-border-strong);
+    border-radius: 9999px;
+    border: 2px solid var(--ide-elevated);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--ide-text-muted);
+  }
 }
 
+.ide-canvas-dots {
+  background-color: var(--ide-designer-bg);
+}
+
+html.dark .ide-canvas-dots {
+  background-image: radial-gradient(var(--ide-grid-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Estilos retrô preservados exclusivamente para a janela Win32 do Form Designer */
 .vcl-grid-bg {
   background-color: #d4d0c8;
   background-image: radial-gradient(#52525b 0.8px, transparent 0.8px);
@@ -39,4 +153,15 @@
     inset -1px -1px 0 #ffffff,
     inset 2px 2px 0 #404040,
     inset -2px -2px 0 #dfdfdf;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,7 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Code2, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Code2,
+  ListTree,
+  SlidersHorizontal,
+  Trash2,
+  Zap,
+} from 'lucide-react';
+import { PanelHeader } from '@/components/ui/PanelHeader';
 import type { DelphiProject, VclComponent } from '@/lib/delphi/types';
 
 interface ObjectInspectorProps {
@@ -25,6 +34,159 @@ const COLOR_PRESETS = [
   { label: 'clRed', hex: '#DC2626' },
 ];
 
+const PROPERTY_HINTS: Record<string, string> = {
+  Name: 'Nome identificador do componente no código Pascal e no arquivo DFM.',
+  Class: 'Classe VCL instanciada em tempo de execução.',
+  Caption: 'Texto exibido na barra de título, rótulo ou botão do controle.',
+  Text: 'Texto editável contido atualmente no controle.',
+  Color: 'Cor de fundo aplicada à superfície do componente.',
+  Left: 'Distância em pixels da borda esquerda do formulário pai.',
+  Top: 'Distância em pixels da borda superior do formulário pai.',
+  Width: 'Largura total do componente em pixels.',
+  Height: 'Altura total do componente em pixels.',
+  Enabled: 'Define se o controle responde a cliques e entradas do usuário.',
+  Visible: 'Controla a visibilidade do componente quando o aplicativo executa.',
+  Checked: 'Estado marcado/desmarcado do CheckBox ou RadioButton.',
+  Position: 'Valor atual preenchido na barra de progresso (TProgressBar).',
+  Max: 'Valor máximo da escala de progresso.',
+  'Interval (ms)': 'Intervalo em milissegundos entre disparos do evento OnTimer.',
+  DatabaseName: 'Caminho ou alias do banco InterBase (.GDB / .FDB).',
+  Connected: 'Indica se a conexão com o servidor InterBase está aberta.',
+  TableName: 'Nome da tabela associada ao dataset TIBTable.',
+  Active: 'Define se a transação ou consulta SQL está ativa.',
+  SQL: 'Instrução SQL executada pelo componente InterBase.',
+  Lines: 'Linhas de texto exibidas dentro do TMemo.',
+  Items: 'Lista de opções disponíveis no TListBox ou TComboBox.',
+  Unit: 'Arquivo .PAS associado a este formulário.',
+};
+
+const IDENTIFIER_REGEX = /^[A-Za-z_]\w*$/;
+
+const INPUT_CLASS =
+  'w-full bg-transparent border border-transparent focus:border-ide-accent focus:bg-ide-surface px-1 py-0.5 text-[11px] text-ide-text transition-colors focus:outline-none disabled:opacity-50';
+
+function ValidatedNameInput({
+  value,
+  disabled,
+  takenNamesLower,
+  onCommit,
+}: {
+  value: string;
+  disabled: boolean;
+  takenNamesLower: Set<string>;
+  onCommit: (nextName: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState<string | null>(null);
+
+  const validate = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed || !IDENTIFIER_REGEX.test(trimmed)) {
+      return 'Use identificador Pascal válido (ex.: Edit1, Btn_OK).';
+    }
+    if (takenNamesLower.has(trimmed.toLowerCase())) {
+      return `O nome "${trimmed}" já está em uso neste formulário.`;
+    }
+    return null;
+  };
+
+  const tryCommit = () => {
+    const trimmed = draft.trim();
+    if (trimmed === value) {
+      setError(null);
+      return;
+    }
+    const err = validate(trimmed);
+    if (err) {
+      setError(err);
+      return;
+    }
+    setError(null);
+    onCommit(trimmed);
+  };
+
+  return (
+    <div className="space-y-1">
+      <input
+        type="text"
+        disabled={disabled}
+        value={draft}
+        onChange={(e) => {
+          const next = e.target.value;
+          setDraft(next);
+          if (error) setError(validate(next));
+        }}
+        onBlur={tryCommit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            tryCommit();
+          } else if (e.key === 'Escape') {
+            setDraft(value);
+            setError(null);
+          }
+        }}
+        className={`w-full px-1 py-0.5 text-[11px] focus:outline-none transition-colors disabled:opacity-50 ${
+          error
+            ? 'bg-ide-red/15 text-ide-red border border-ide-red/60'
+            : 'bg-transparent text-ide-text border border-transparent focus:border-ide-accent focus:bg-ide-surface'
+        }`}
+      />
+      {error && <div className="text-[10px] font-sans text-ide-red leading-tight">{error}</div>}
+    </div>
+  );
+}
+
+function NumericDraftInput({
+  value,
+  disabled,
+  min,
+  max,
+  fallback,
+  onCommit,
+}: {
+  value: number;
+  disabled: boolean;
+  min?: number;
+  max?: number;
+  fallback: number;
+  onCommit: (num: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(Math.round(value)));
+
+  const commit = () => {
+    const trimmed = draft.trim();
+    const parsed = trimmed === '' ? NaN : Number(trimmed);
+    let next = Number.isFinite(parsed) ? Math.round(parsed) : fallback;
+    if (min !== undefined) next = Math.max(min, next);
+    if (max !== undefined) next = Math.min(max, next);
+    setDraft(String(next));
+    if (next !== Math.round(value)) {
+      onCommit(next);
+    }
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      disabled={disabled}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+        } else if (e.key === 'Escape') {
+          setDraft(String(Math.round(value)));
+        }
+      }}
+      className={`${INPUT_CLASS} tabular-nums`}
+    />
+  );
+}
+
 export default function ObjectInspector({
   project,
   selectedId,
@@ -36,466 +198,585 @@ export default function ObjectInspector({
   isRunning,
 }: ObjectInspectorProps) {
   const [tab, setTab] = useState<'properties' | 'events'>('properties');
+  const [focusedProp, setFocusedProp] = useState<string>('Name');
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
   const selectedComp = selectedId
     ? project.components.find((c) => c.id === selectedId) ?? null
     : null;
 
-  const renderRow = (label: string, control: React.ReactNode) => (
-    <tr className="border-b border-slate-200 hover:bg-slate-50/70">
-      <td className="w-[42%] px-3 py-1.5 text-xs font-medium text-slate-700 border-r border-slate-200 truncate">
-        {label}
-      </td>
-      <td className="px-2.5 py-1 text-xs text-slate-900 font-mono">{control}</td>
-    </tr>
-  );
+  const toggleGroup = (group: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [group]: !prev[group] }));
+  };
 
-  return (
-    <aside className="bg-white border border-slate-200 rounded-lg flex flex-col overflow-hidden h-full min-h-[540px]">
-      <div className="px-3 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-900">Object Inspector</span>
-        {selectedComp && !isRunning && (
+  const renderGroupHeader = (groupTitle: string) => {
+    const isCollapsed = Boolean(collapsedGroups[groupTitle]);
+    return (
+      <tr key={`grp-${groupTitle}`} className="bg-ide-elevated/85 border-b border-ide-border">
+        <td colSpan={2} className="p-0">
           <button
             type="button"
-            onClick={() => onDeleteComponent(selectedComp.id)}
-            title="Remover componente selecionado"
-            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 rounded transition-colors cursor-pointer"
+            onClick={() => toggleGroup(groupTitle)}
+            className="w-full px-2 py-1 flex items-center gap-1 text-[11px] font-semibold text-ide-text hover:bg-ide-elevated cursor-pointer text-left"
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Excluir</span>
+            {isCollapsed ? (
+              <ChevronRight className="w-3 h-3 text-ide-muted shrink-0" />
+            ) : (
+              <ChevronDown className="w-3 h-3 text-ide-muted shrink-0" />
+            )}
+            <span>{groupTitle}</span>
           </button>
-        )}
-      </div>
+        </td>
+      </tr>
+    );
+  };
 
-      {/* Component Selector */}
-      <div className="p-2.5 border-b border-slate-200">
-        <select
-          aria-label="Selecionar componente no Object Inspector"
-          value={selectedId ?? '__form__'}
-          onChange={(e) => onSelectId(e.target.value === '__form__' ? null : e.target.value)}
-          className="w-full text-xs font-mono bg-white border border-slate-300 rounded px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+  const renderRow = (label: string, control: React.ReactNode) => {
+    const isFocused = focusedProp === label;
+    return (
+      <tr
+        key={label}
+        onClick={() => setFocusedProp(label)}
+        onFocus={() => setFocusedProp(label)}
+        className={`border-b border-ide-border/60 transition-colors ${
+          isFocused ? 'bg-ide-accent/10' : 'hover:bg-ide-elevated/50'
+        }`}
+      >
+        <td
+          className={`w-[44%] px-2.5 py-1 text-[11px] border-r border-ide-border/70 truncate align-top ${
+            isFocused ? 'font-semibold text-ide-accent' : 'text-ide-text'
+          }`}
         >
-          <option value="__form__">
-            {project.formName}: {project.formClass}
-          </option>
-          {project.components.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}: {c.type}
+          {label}
+        </td>
+        <td className="px-1.5 py-0.5 text-[11px] text-ide-text font-mono">{control}</td>
+      </tr>
+    );
+  };
+
+  const takenForForm = new Set([
+    project.formClass.toLowerCase(),
+    ...project.components.map((c) => c.name.toLowerCase()),
+  ]);
+
+  const takenForComp = selectedComp
+    ? new Set([
+        project.formName.toLowerCase(),
+        project.formClass.toLowerCase(),
+        ...project.components
+          .filter((c) => c.id !== selectedComp.id)
+          .map((c) => c.name.toLowerCase()),
+      ])
+    : new Set<string>();
+
+  return (
+    <aside className="bg-ide-surface flex-1 flex flex-col overflow-hidden min-h-[240px] lg:min-h-0">
+      <PanelHeader
+        title="Object Inspector"
+        icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
+        actions={
+          selectedComp &&
+          !isRunning && (
+            <button
+              type="button"
+              onClick={() => onDeleteComponent(selectedComp.id)}
+              title="Remover componente selecionado"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium text-ide-red hover:bg-ide-red/15 rounded-[2px] transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Excluir</span>
+            </button>
+          )
+        }
+      />
+
+      {/* Seletor de componente */}
+      <div className="p-1.5 border-b border-ide-border bg-ide-elevated/50 shrink-0">
+        <div className="relative flex items-center">
+          <select
+            aria-label="Selecionar componente no Object Inspector"
+            value={selectedId ?? '__form__'}
+            onChange={(e) => onSelectId(e.target.value === '__form__' ? null : e.target.value)}
+            className="appearance-none w-full text-[11px] font-mono bg-ide-surface border border-ide-border rounded-[2px] pl-2 pr-7 py-1 text-ide-text hover:border-ide-border-strong focus:outline-none cursor-pointer"
+          >
+            <option value="__form__">
+              {project.formName}: {project.formClass}
             </option>
-          ))}
-        </select>
+            {project.components.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}: {c.type}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="w-3 h-3 text-ide-muted absolute right-2 pointer-events-none" />
+        </div>
       </div>
 
-      {/* Properties / Events Tabs */}
-      <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-50 text-xs font-medium">
+      {/* Abas clássicas Properties / Events */}
+      <div className="px-1.5 pt-1 bg-ide-elevated border-b border-ide-border flex items-center gap-1 text-[11px] shrink-0">
         <button
           type="button"
           onClick={() => setTab('properties')}
-          className={`py-2 text-center border-b-2 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-t border-t border-x transition-colors cursor-pointer ${
             tab === 'properties'
-              ? 'border-blue-700 bg-white text-slate-900 font-semibold'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
+              ? 'bg-ide-surface border-ide-border text-ide-text font-semibold -mb-px'
+              : 'border-transparent text-ide-muted hover:text-ide-text'
           }`}
         >
-          Properties
+          <ListTree className="w-3 h-3 text-ide-accent" />
+          <span>Properties</span>
         </button>
         <button
           type="button"
           onClick={() => setTab('events')}
-          className={`py-2 text-center border-b-2 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-t border-t border-x transition-colors cursor-pointer ${
             tab === 'events'
-              ? 'border-blue-700 bg-white text-slate-900 font-semibold'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
+              ? 'bg-ide-surface border-ide-border text-ide-text font-semibold -mb-px'
+              : 'border-transparent text-ide-muted hover:text-ide-text'
           }`}
         >
-          Events
+          <Zap className="w-3 h-3 text-ide-amber" />
+          <span>Events</span>
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      {/* Grade de Propriedades agrupada como na Figura 8.2 */}
+      <div className="flex-1 overflow-y-auto bg-ide-surface">
         {tab === 'properties' ? (
           <table className="w-full border-collapse table-fixed">
             <tbody>
               {!selectedComp ? (
                 <>
-                  {renderRow(
-                    'Name',
-                    <input
-                      type="text"
-                      disabled={isRunning}
-                      value={project.formName}
-                      onChange={(e) => onUpdateForm({ formName: e.target.value })}
-                      className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded"
-                    />
-                  )}
-                  {renderRow(
-                    'Caption',
-                    <input
-                      type="text"
-                      disabled={isRunning}
-                      value={project.formCaption}
-                      onChange={(e) => onUpdateForm({ formCaption: e.target.value })}
-                      className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded"
-                    />
-                  )}
-                  {renderRow(
-                    'Width',
-                    <input
-                      type="number"
-                      disabled={isRunning}
-                      min={280}
-                      max={960}
-                      value={project.formWidth}
-                      onChange={(e) => onUpdateForm({ formWidth: Number(e.target.value) || 520 })}
-                      className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded tabular-nums"
-                    />
-                  )}
-                  {renderRow(
-                    'Height',
-                    <input
-                      type="number"
-                      disabled={isRunning}
-                      min={220}
-                      max={720}
-                      value={project.formHeight}
-                      onChange={(e) => onUpdateForm({ formHeight: Number(e.target.value) || 360 })}
-                      className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded tabular-nums"
-                    />
-                  )}
-                  {renderRow(
-                    'Color',
-                    <select
-                      disabled={isRunning}
-                      value={project.formColor}
-                      onChange={(e) => onUpdateForm({ formColor: e.target.value })}
-                      className="w-full bg-transparent focus:outline-none py-0.5"
-                    >
-                      {COLOR_PRESETS.map((cp) => (
-                        <option key={cp.hex} value={cp.hex}>
-                          {cp.label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  {renderRow('Unit', <span className="text-slate-500">{project.unitName}.pas</span>)}
-                </>
-              ) : (
-                <>
-                  {renderRow(
-                    'Name',
-                    <input
-                      type="text"
-                      disabled={isRunning}
-                      value={selectedComp.name}
-                      onChange={(e) => onUpdateComponent(selectedComp.id, { name: e.target.value })}
-                      className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded"
-                    />
-                  )}
-                  {renderRow('Class', <span className="text-slate-500">{selectedComp.type}</span>)}
-                  {selectedComp.caption !== undefined &&
-                    renderRow(
-                      'Caption',
-                      <input
-                        type="text"
-                        disabled={isRunning}
-                        value={selectedComp.caption}
-                        onChange={(e) =>
-                          onUpdateComponent(selectedComp.id, { caption: e.target.value })
-                        }
-                        className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded"
-                      />
-                    )}
-                  {selectedComp.text !== undefined &&
-                    renderRow(
-                      'Text',
-                      <input
-                        type="text"
-                        disabled={isRunning}
-                        value={selectedComp.text}
-                        onChange={(e) =>
-                          onUpdateComponent(selectedComp.id, { text: e.target.value })
-                        }
-                        className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded"
-                      />
-                    )}
-                  {renderRow(
-                    'Left',
-                    <input
-                      type="number"
-                      disabled={isRunning}
-                      value={Math.round(selectedComp.left)}
-                      onChange={(e) =>
-                        onUpdateComponent(selectedComp.id, { left: Number(e.target.value) || 0 })
-                      }
-                      className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded tabular-nums"
-                    />
-                  )}
-                  {renderRow(
-                    'Top',
-                    <input
-                      type="number"
-                      disabled={isRunning}
-                      value={Math.round(selectedComp.top)}
-                      onChange={(e) =>
-                        onUpdateComponent(selectedComp.id, { top: Number(e.target.value) || 0 })
-                      }
-                      className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded tabular-nums"
-                    />
-                  )}
-                  {renderRow(
-                    'Width',
-                    <input
-                      type="number"
-                      disabled={isRunning}
-                      min={16}
-                      value={Math.round(selectedComp.width)}
-                      onChange={(e) =>
-                        onUpdateComponent(selectedComp.id, {
-                          width: Math.max(16, Number(e.target.value) || 80),
-                        })
-                      }
-                      className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded tabular-nums"
-                    />
-                  )}
-                  {renderRow(
-                    'Height',
-                    <input
-                      type="number"
-                      disabled={isRunning}
-                      min={16}
-                      value={Math.round(selectedComp.height)}
-                      onChange={(e) =>
-                        onUpdateComponent(selectedComp.id, {
-                          height: Math.max(16, Number(e.target.value) || 24),
-                        })
-                      }
-                      className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded tabular-nums"
-                    />
-                  )}
-                  {selectedComp.color !== undefined &&
-                    renderRow(
-                      'Color',
-                      <select
-                        disabled={isRunning}
-                        value={selectedComp.color}
-                        onChange={(e) =>
-                          onUpdateComponent(selectedComp.id, { color: e.target.value })
-                        }
-                        className="w-full bg-transparent focus:outline-none py-0.5"
-                      >
-                        {COLOR_PRESETS.map((cp) => (
-                          <option key={cp.hex} value={cp.hex}>
-                            {cp.label}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  {selectedComp.checked !== undefined &&
-                    renderRow(
-                      'Checked',
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          disabled={isRunning}
-                          checked={selectedComp.checked}
-                          onChange={(e) =>
-                            onUpdateComponent(selectedComp.id, { checked: e.target.checked })
-                          }
-                        />
-                        <span>{selectedComp.checked ? 'True' : 'False'}</span>
-                      </label>
-                    )}
-                  {selectedComp.type === 'TProgressBar' && (
+                  {renderGroupHeader('Identificação')}
+                  {!collapsedGroups['Identificação'] && (
                     <>
                       {renderRow(
-                        'Position',
-                        <input
-                          type="number"
+                        'Name',
+                        <ValidatedNameInput
+                          key={`form-name-${project.id}-${project.formName}`}
+                          value={project.formName}
                           disabled={isRunning}
-                          value={selectedComp.position ?? 0}
-                          onChange={(e) =>
-                            onUpdateComponent(selectedComp.id, {
-                              position: Number(e.target.value) || 0,
-                            })
-                          }
-                          className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded tabular-nums"
+                          takenNamesLower={takenForForm}
+                          onCommit={(nextName) => onUpdateForm({ formName: nextName })}
+                        />
+                      )}
+                      {renderRow('Unit', <span className="text-ide-muted">{project.unitName}.pas</span>)}
+                    </>
+                  )}
+
+                  {renderGroupHeader('Aparência')}
+                  {!collapsedGroups['Aparência'] && (
+                    <>
+                      {renderRow(
+                        'Caption',
+                        <input
+                          type="text"
+                          disabled={isRunning}
+                          value={project.formCaption}
+                          onChange={(e) => onUpdateForm({ formCaption: e.target.value })}
+                          className={INPUT_CLASS}
                         />
                       )}
                       {renderRow(
-                        'Max',
-                        <input
-                          type="number"
+                        'Color',
+                        <select
                           disabled={isRunning}
-                          value={selectedComp.max ?? 100}
-                          onChange={(e) =>
-                            onUpdateComponent(selectedComp.id, {
-                              max: Number(e.target.value) || 100,
-                            })
-                          }
-                          className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded tabular-nums"
+                          value={project.formColor}
+                          onChange={(e) => onUpdateForm({ formColor: e.target.value })}
+                          className={`${INPUT_CLASS} cursor-pointer`}
+                        >
+                          {COLOR_PRESETS.map((cp) => (
+                            <option key={cp.hex} value={cp.hex}>
+                              {cp.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </>
+                  )}
+
+                  {renderGroupHeader('Layout')}
+                  {!collapsedGroups['Layout'] && (
+                    <>
+                      {renderRow(
+                        'Width',
+                        <NumericDraftInput
+                          key={`form-width-${project.id}-${project.formWidth}`}
+                          value={project.formWidth}
+                          disabled={isRunning}
+                          min={280}
+                          max={960}
+                          fallback={520}
+                          onCommit={(num) => onUpdateForm({ formWidth: num })}
+                        />
+                      )}
+                      {renderRow(
+                        'Height',
+                        <NumericDraftInput
+                          key={`form-height-${project.id}-${project.formHeight}`}
+                          value={project.formHeight}
+                          disabled={isRunning}
+                          min={220}
+                          max={720}
+                          fallback={360}
+                          onCommit={(num) => onUpdateForm({ formHeight: num })}
                         />
                       )}
                     </>
                   )}
-                  {selectedComp.type === 'TTimer' &&
-                    renderRow(
-                      'Interval (ms)',
-                      <input
-                        type="number"
-                        disabled={isRunning}
-                        min={100}
-                        step={100}
-                        value={selectedComp.interval ?? 1000}
-                        onChange={(e) =>
-                          onUpdateComponent(selectedComp.id, {
-                            interval: Math.max(100, Number(e.target.value) || 1000),
-                          })
-                        }
-                        className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded tabular-nums"
-                      />
-                    )}
-                  {selectedComp.type === 'TIBDatabase' && (
+                </>
+              ) : (
+                <>
+                  {renderGroupHeader('Identificação')}
+                  {!collapsedGroups['Identificação'] && (
                     <>
                       {renderRow(
-                        'DatabaseName',
-                        <input
-                          type="text"
+                        'Name',
+                        <ValidatedNameInput
+                          key={`comp-name-${project.id}-${selectedComp.id}-${selectedComp.name}`}
+                          value={selectedComp.name}
                           disabled={isRunning}
-                          value={selectedComp.databaseName ?? ''}
-                          onChange={(e) =>
-                            onUpdateComponent(selectedComp.id, { databaseName: e.target.value })
-                          }
-                          className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded"
+                          takenNamesLower={takenForComp}
+                          onCommit={(nextName) => onUpdateComponent(selectedComp.id, { name: nextName })}
+                        />
+                      )}
+                      {renderRow('Class', <span className="text-ide-accent">{selectedComp.type}</span>)}
+                    </>
+                  )}
+
+                  {renderGroupHeader('Aparência')}
+                  {!collapsedGroups['Aparência'] && (
+                    <>
+                      {selectedComp.caption !== undefined &&
+                        renderRow(
+                          'Caption',
+                          <input
+                            type="text"
+                            disabled={isRunning}
+                            value={selectedComp.caption}
+                            onChange={(e) =>
+                              onUpdateComponent(selectedComp.id, { caption: e.target.value })
+                            }
+                            className={INPUT_CLASS}
+                          />
+                        )}
+                      {selectedComp.text !== undefined &&
+                        renderRow(
+                          'Text',
+                          <input
+                            type="text"
+                            disabled={isRunning}
+                            value={selectedComp.text}
+                            onChange={(e) =>
+                              onUpdateComponent(selectedComp.id, { text: e.target.value })
+                            }
+                            className={INPUT_CLASS}
+                          />
+                        )}
+                      {selectedComp.color !== undefined &&
+                        renderRow(
+                          'Color',
+                          <select
+                            disabled={isRunning}
+                            value={selectedComp.color}
+                            onChange={(e) =>
+                              onUpdateComponent(selectedComp.id, { color: e.target.value })
+                            }
+                            className={`${INPUT_CLASS} cursor-pointer`}
+                          >
+                            {COLOR_PRESETS.map((cp) => (
+                              <option key={cp.hex} value={cp.hex}>
+                                {cp.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      {(selectedComp.type === 'TListBox' ||
+                        selectedComp.type === 'TComboBox' ||
+                        selectedComp.type === 'TMemo') &&
+                        renderRow(
+                          selectedComp.type === 'TMemo' ? 'Lines' : 'Items',
+                          <textarea
+                            rows={3}
+                            disabled={isRunning}
+                            value={
+                              (selectedComp.type === 'TMemo'
+                                ? selectedComp.lines
+                                : selectedComp.items
+                              )?.join('\n') ?? ''
+                            }
+                            onChange={(e) => {
+                              const arr = e.target.value.split('\n');
+                              if (selectedComp.type === 'TMemo') {
+                                onUpdateComponent(selectedComp.id, { lines: arr });
+                              } else {
+                                onUpdateComponent(selectedComp.id, { items: arr });
+                              }
+                            }}
+                            className="w-full text-[11px] bg-ide-surface border border-ide-border rounded-[2px] p-1 text-ide-text focus:border-ide-accent focus:outline-none"
+                          />
+                        )}
+                    </>
+                  )}
+
+                  {renderGroupHeader('Layout')}
+                  {!collapsedGroups['Layout'] && (
+                    <>
+                      {renderRow(
+                        'Left',
+                        <NumericDraftInput
+                          key={`comp-left-${selectedComp.id}-${selectedComp.left}`}
+                          value={selectedComp.left}
+                          disabled={isRunning}
+                          min={0}
+                          max={2000}
+                          fallback={0}
+                          onCommit={(num) => onUpdateComponent(selectedComp.id, { left: num })}
                         />
                       )}
                       {renderRow(
-                        'Connected',
-                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                        'Top',
+                        <NumericDraftInput
+                          key={`comp-top-${selectedComp.id}-${selectedComp.top}`}
+                          value={selectedComp.top}
+                          disabled={isRunning}
+                          min={0}
+                          max={2000}
+                          fallback={0}
+                          onCommit={(num) => onUpdateComponent(selectedComp.id, { top: num })}
+                        />
+                      )}
+                      {renderRow(
+                        'Width',
+                        <NumericDraftInput
+                          key={`comp-width-${selectedComp.id}-${selectedComp.width}`}
+                          value={selectedComp.width}
+                          disabled={isRunning}
+                          min={16}
+                          max={2000}
+                          fallback={80}
+                          onCommit={(num) => onUpdateComponent(selectedComp.id, { width: num })}
+                        />
+                      )}
+                      {renderRow(
+                        'Height',
+                        <NumericDraftInput
+                          key={`comp-height-${selectedComp.id}-${selectedComp.height}`}
+                          value={selectedComp.height}
+                          disabled={isRunning}
+                          min={16}
+                          max={2000}
+                          fallback={24}
+                          onCommit={(num) => onUpdateComponent(selectedComp.id, { height: num })}
+                        />
+                      )}
+                    </>
+                  )}
+
+                  {renderGroupHeader('Comportamento')}
+                  {!collapsedGroups['Comportamento'] && (
+                    <>
+                      {selectedComp.checked !== undefined &&
+                        renderRow(
+                          'Checked',
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer py-0.5">
+                            <input
+                              type="checkbox"
+                              disabled={isRunning}
+                              checked={selectedComp.checked}
+                              onChange={(e) =>
+                                onUpdateComponent(selectedComp.id, { checked: e.target.checked })
+                              }
+                              className="accent-ide-accent"
+                            />
+                            <span>{selectedComp.checked ? 'True' : 'False'}</span>
+                          </label>
+                        )}
+                      {selectedComp.type === 'TProgressBar' && (
+                        <>
+                          {renderRow(
+                            'Position',
+                            <NumericDraftInput
+                              key={`comp-pos-${selectedComp.id}-${selectedComp.position ?? 0}`}
+                              value={selectedComp.position ?? 0}
+                              disabled={isRunning}
+                              min={0}
+                              max={selectedComp.max ?? 100}
+                              fallback={0}
+                              onCommit={(num) => onUpdateComponent(selectedComp.id, { position: num })}
+                            />
+                          )}
+                          {renderRow(
+                            'Max',
+                            <NumericDraftInput
+                              key={`comp-max-${selectedComp.id}-${selectedComp.max ?? 100}`}
+                              value={selectedComp.max ?? 100}
+                              disabled={isRunning}
+                              min={1}
+                              max={1000000}
+                              fallback={100}
+                              onCommit={(num) => onUpdateComponent(selectedComp.id, { max: num })}
+                            />
+                          )}
+                        </>
+                      )}
+                      {selectedComp.type === 'TTimer' &&
+                        renderRow(
+                          'Interval (ms)',
+                          <NumericDraftInput
+                            key={`comp-int-${selectedComp.id}-${selectedComp.interval ?? 1000}`}
+                            value={selectedComp.interval ?? 1000}
+                            disabled={isRunning}
+                            min={100}
+                            max={3600000}
+                            fallback={1000}
+                            onCommit={(num) => onUpdateComponent(selectedComp.id, { interval: num })}
+                          />
+                        )}
+                      {renderRow(
+                        'Enabled',
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer py-0.5">
                           <input
                             type="checkbox"
                             disabled={isRunning}
-                            checked={Boolean(selectedComp.connected)}
+                            checked={selectedComp.enabled}
                             onChange={(e) =>
-                              onUpdateComponent(selectedComp.id, { connected: e.target.checked })
+                              onUpdateComponent(selectedComp.id, { enabled: e.target.checked })
                             }
+                            className="accent-ide-accent"
                           />
-                          <span>{selectedComp.connected ? 'True' : 'False'}</span>
+                          <span>{selectedComp.enabled ? 'True' : 'False'}</span>
+                        </label>
+                      )}
+                      {renderRow(
+                        'Visible',
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer py-0.5">
+                          <input
+                            type="checkbox"
+                            disabled={isRunning}
+                            checked={selectedComp.visible}
+                            onChange={(e) =>
+                              onUpdateComponent(selectedComp.id, { visible: e.target.checked })
+                            }
+                            className="accent-ide-accent"
+                          />
+                          <span>{selectedComp.visible ? 'True' : 'False'}</span>
                         </label>
                       )}
                     </>
                   )}
-                  {selectedComp.type === 'TIBTable' &&
-                    renderRow(
-                      'TableName',
-                      <input
-                        type="text"
-                        disabled={isRunning}
-                        value={selectedComp.tableName ?? ''}
-                        onChange={(e) =>
-                          onUpdateComponent(selectedComp.id, { tableName: e.target.value })
-                        }
-                        className="w-full bg-transparent focus:outline-none focus:bg-blue-50 px-1 py-0.5 rounded"
-                      />
-                    )}
-                  {(selectedComp.type === 'TIBTransaction' ||
-                    selectedComp.type === 'TIBTable' ||
-                    selectedComp.type === 'TIBQuery' ||
-                    selectedComp.type === 'TIBDataSet' ||
-                    selectedComp.type === 'TIBStoredProc') &&
-                    renderRow(
-                      'Active',
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          disabled={isRunning}
-                          checked={Boolean(selectedComp.active)}
-                          onChange={(e) =>
-                            onUpdateComponent(selectedComp.id, { active: e.target.checked })
-                          }
-                        />
-                        <span>{selectedComp.active ? 'True' : 'False'}</span>
-                      </label>
-                    )}
-                  {(selectedComp.type === 'TIBQuery' ||
-                    selectedComp.type === 'TIBDataSet' ||
-                    selectedComp.type === 'TIBSQL' ||
-                    selectedComp.type === 'TIBUpdateSQL') &&
-                    renderRow(
-                      'SQL',
-                      <textarea
-                        rows={3}
-                        disabled={isRunning}
-                        value={(selectedComp.sql ?? []).join('\n')}
-                        onChange={(e) =>
-                          onUpdateComponent(selectedComp.id, { sql: e.target.value.split('\n') })
-                        }
-                        className="w-full text-xs bg-slate-50 border border-slate-200 rounded p-1 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                      />
-                    )}
-                  {renderRow(
-                    'Enabled',
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        disabled={isRunning}
-                        checked={selectedComp.enabled}
-                        onChange={(e) =>
-                          onUpdateComponent(selectedComp.id, { enabled: e.target.checked })
-                        }
-                      />
-                      <span>{selectedComp.enabled ? 'True' : 'False'}</span>
-                    </label>
+
+                  {selectedComp.type.startsWith('TIB') && (
+                    <>
+                      {renderGroupHeader('InterBase Express')}
+                      {!collapsedGroups['InterBase Express'] && (
+                        <>
+                          {selectedComp.type === 'TIBDatabase' && (
+                            <>
+                              {renderRow(
+                                'DatabaseName',
+                                <input
+                                  type="text"
+                                  disabled={isRunning}
+                                  value={selectedComp.databaseName ?? ''}
+                                  onChange={(e) =>
+                                    onUpdateComponent(selectedComp.id, {
+                                      databaseName: e.target.value,
+                                    })
+                                  }
+                                  className={INPUT_CLASS}
+                                />
+                              )}
+                              {renderRow(
+                                'Connected',
+                                <label className="inline-flex items-center gap-1.5 cursor-pointer py-0.5">
+                                  <input
+                                    type="checkbox"
+                                    disabled={isRunning}
+                                    checked={Boolean(selectedComp.connected)}
+                                    onChange={(e) =>
+                                      onUpdateComponent(selectedComp.id, {
+                                        connected: e.target.checked,
+                                      })
+                                    }
+                                    className="accent-ide-accent"
+                                  />
+                                  <span>{selectedComp.connected ? 'True' : 'False'}</span>
+                                </label>
+                              )}
+                            </>
+                          )}
+                          {selectedComp.type === 'TIBTable' &&
+                            renderRow(
+                              'TableName',
+                              <input
+                                type="text"
+                                disabled={isRunning}
+                                value={selectedComp.tableName ?? ''}
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, { tableName: e.target.value })
+                                }
+                                className={INPUT_CLASS}
+                              />
+                            )}
+                          {(selectedComp.type === 'TIBTransaction' ||
+                            selectedComp.type === 'TIBTable' ||
+                            selectedComp.type === 'TIBQuery' ||
+                            selectedComp.type === 'TIBDataSet' ||
+                            selectedComp.type === 'TIBStoredProc') &&
+                            renderRow(
+                              'Active',
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer py-0.5">
+                                <input
+                                  type="checkbox"
+                                  disabled={isRunning}
+                                  checked={Boolean(selectedComp.active)}
+                                  onChange={(e) =>
+                                    onUpdateComponent(selectedComp.id, { active: e.target.checked })
+                                  }
+                                  className="accent-ide-accent"
+                                />
+                                <span>{selectedComp.active ? 'True' : 'False'}</span>
+                              </label>
+                            )}
+                          {(selectedComp.type === 'TIBQuery' ||
+                            selectedComp.type === 'TIBDataSet' ||
+                            selectedComp.type === 'TIBSQL' ||
+                            selectedComp.type === 'TIBUpdateSQL') &&
+                            renderRow(
+                              'SQL',
+                              <textarea
+                                rows={3}
+                                disabled={isRunning}
+                                value={(selectedComp.sql ?? []).join('\n')}
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, {
+                                    sql: e.target.value.split('\n'),
+                                  })
+                                }
+                                className="w-full text-[11px] bg-ide-surface border border-ide-border rounded-[2px] p-1 text-ide-text focus:border-ide-accent focus:outline-none"
+                              />
+                            )}
+                        </>
+                      )}
+                    </>
                   )}
-                  {renderRow(
-                    'Visible',
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        disabled={isRunning}
-                        checked={selectedComp.visible}
-                        onChange={(e) =>
-                          onUpdateComponent(selectedComp.id, { visible: e.target.checked })
-                        }
-                      />
-                      <span>{selectedComp.visible ? 'True' : 'False'}</span>
-                    </label>
-                  )}
-                  {(selectedComp.type === 'TListBox' ||
-                    selectedComp.type === 'TComboBox' ||
-                    selectedComp.type === 'TMemo') &&
-                    renderRow(
-                      selectedComp.type === 'TMemo' ? 'Lines' : 'Items',
-                      <textarea
-                        rows={3}
-                        disabled={isRunning}
-                        value={(selectedComp.type === 'TMemo'
-                          ? selectedComp.lines
-                          : selectedComp.items
-                        )?.join('\n') ?? ''}
-                        onChange={(e) => {
-                          const arr = e.target.value.split('\n');
-                          if (selectedComp.type === 'TMemo') {
-                            onUpdateComponent(selectedComp.id, { lines: arr });
-                          } else {
-                            onUpdateComponent(selectedComp.id, { items: arr });
-                          }
-                        }}
-                        className="w-full text-xs bg-slate-50 border border-slate-200 rounded p-1 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                      />
-                    )}
                 </>
               )}
             </tbody>
           </table>
         ) : (
-          <div className="p-3 space-y-3">
+          <div className="p-2.5 space-y-2">
             {!selectedComp ? (
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Selecione um componente visual no formulário (ex.: <span className="font-mono">TButton</span>,{' '}
-                <span className="font-mono">TEdit</span>, <span className="font-mono">TTimer</span>) para vincular
-                ou editar seus handlers Object Pascal.
+              <p className="text-xs text-ide-muted leading-relaxed">
+                Selecione um componente no formulário (ex.:{' '}
+                <span className="font-mono text-ide-text">TButton</span>,{' '}
+                <span className="font-mono text-ide-text">TEdit</span>,{' '}
+                <span className="font-mono text-ide-text">TTimer</span>) para vincular ou editar seus
+                handlers Object Pascal.
               </p>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {(
                   [
                     { key: 'OnClick', label: 'OnClick' },
@@ -518,11 +799,15 @@ export default function ObjectInspector({
                   return (
                     <div
                       key={ev.key}
-                      className="flex items-center justify-between gap-2 p-2 border border-slate-200 rounded bg-slate-50"
+                      className="flex items-center justify-between gap-2 p-2 border border-ide-border rounded-[2px] bg-ide-elevated/40"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-medium text-slate-800">{ev.label}</div>
-                        <div className="text-xs font-mono text-slate-500 truncate">
+                        <div className="text-[11px] font-medium text-ide-text">{ev.label}</div>
+                        <div
+                          className={`text-[11px] font-mono truncate ${
+                            bound ? 'text-ide-accent' : 'text-ide-muted'
+                          }`}
+                        >
                           {bound || '(não vinculado)'}
                         </div>
                       </div>
@@ -530,9 +815,9 @@ export default function ObjectInspector({
                         type="button"
                         disabled={isRunning}
                         onClick={() => onBindOrJumpEvent(selectedComp.id, ev.key)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-blue-50 hover:border-blue-400 text-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium bg-ide-surface border border-ide-border rounded-[2px] hover:border-ide-accent hover:text-ide-accent text-ide-text transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       >
-                        <Code2 className="w-3.5 h-3.5" />
+                        <Code2 className="w-3 h-3" />
                         <span>{bound ? 'Editar' : 'Gerar'}</span>
                       </button>
                     </div>
@@ -542,6 +827,25 @@ export default function ObjectInspector({
             )}
           </div>
         )}
+      </div>
+
+      {/* Caixa de descrição inferior clássica do Object Inspector */}
+      <div className="px-2.5 py-2 bg-ide-elevated border-t border-ide-border text-[11px] shrink-0">
+        <div className="font-semibold text-ide-text truncate">
+          {tab === 'properties'
+            ? focusedProp
+            : selectedComp
+            ? `${selectedComp.name}: ${selectedComp.type}`
+            : `${project.formName}: ${project.formClass}`}
+        </div>
+        <div className="text-ide-muted leading-snug line-clamp-2">
+          {tab === 'properties'
+            ? PROPERTY_HINTS[focusedProp] ??
+              `${selectedComp ? selectedComp.name : project.formName} (${
+                selectedComp ? selectedComp.type : project.formClass
+              })`
+            : 'Duplo clique no Form ou clique em Gerar/Editar para abrir o handler Pascal'}
+        </div>
       </div>
     </aside>
   );

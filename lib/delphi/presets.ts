@@ -2,89 +2,88 @@ import type { DelphiProject, ReaAnalysisReport } from './types';
 
 export const SAMPLE_DELPHI_PROJECTS: DelphiProject[] = [
   {
-    id: 'calc-vcl',
-    projectName: 'CalculadoraVCL.dpr',
-    unitName: 'uCalculadora',
-    formName: 'FormCalc',
-    formClass: 'TFormCalc',
-    formCaption: 'Delphi 7 — Calculadora VCL',
-    formWidth: 520,
-    formHeight: 360,
+    id: 'interbase-gravar-clientes',
+    projectName: 'GravarClientesIB.dpr',
+    unitName: 'uGravarClientesIB',
+    formName: 'FrmGravarClientes',
+    formClass: 'TFrmGravarClientes',
+    formCaption: 'Teste InterBase — Gravar na Tabela CLIENTES',
+    formWidth: 600,
+    formHeight: 440,
     formColor: '#D4D0C8',
     components: [
       {
-        id: 'pnl-header',
-        name: 'PanelTopo',
-        type: 'TPanel',
+        id: 'ibc-grp-banco',
+        name: 'GroupBoxBanco',
+        type: 'TGroupBox',
         parentId: null,
         left: 16,
-        top: 16,
-        width: 472,
-        height: 44,
-        caption: 'Calculadora Aritmética VCL (Object Pascal)',
-        color: '#1E3A8A',
+        top: 12,
+        width: 568,
+        height: 96,
+        caption: 'Banco',
         enabled: true,
         visible: true,
         tabOrder: 0,
-        font: { name: 'MS Sans Serif', size: 9, color: '#FFFFFF', bold: true },
         events: {},
       },
       {
-        id: 'lbl-val1',
-        name: 'Label1',
-        type: 'TLabel',
+        id: 'ibc-rb-local',
+        name: 'RbLocal',
+        type: 'TRadioButton',
         parentId: null,
-        left: 20,
-        top: 80,
-        width: 88,
-        height: 18,
-        caption: 'Valor A:',
+        left: 28,
+        top: 32,
+        width: 72,
+        height: 20,
+        caption: 'Local',
+        checked: true,
         enabled: true,
         visible: true,
         tabOrder: 1,
-        events: {},
+        events: { OnClick: 'RbLocalClick' },
       },
       {
-        id: 'edt-val1',
-        name: 'EditA',
-        type: 'TEdit',
+        id: 'ibc-rb-global',
+        name: 'RbGlobal',
+        type: 'TRadioButton',
         parentId: null,
-        left: 112,
-        top: 76,
-        width: 140,
-        height: 24,
-        text: '42',
-        color: '#FFFFFF',
+        left: 108,
+        top: 32,
+        width: 72,
+        height: 20,
+        caption: 'Global',
+        checked: false,
         enabled: true,
         visible: true,
         tabOrder: 2,
-        events: {},
+        events: { OnClick: 'RbGlobalClick' },
       },
       {
-        id: 'lbl-val2',
-        name: 'Label2',
+        id: 'ibc-lbl-banco',
+        name: 'LblNomeBanco',
         type: 'TLabel',
         parentId: null,
-        left: 20,
-        top: 116,
-        width: 88,
-        height: 18,
-        caption: 'Valor B:',
+        left: 192,
+        top: 34,
+        width: 120,
+        height: 16,
+        caption: 'Nome do Banco:',
         enabled: true,
         visible: true,
         tabOrder: 3,
         events: {},
       },
       {
-        id: 'edt-val2',
-        name: 'EditB',
+        id: 'ibc-edt-banco',
+        name: 'EditNomeBanco',
         type: 'TEdit',
         parentId: null,
-        left: 112,
-        top: 112,
-        width: 140,
+        left: 28,
+        top: 62,
+        width: 324,
         height: 24,
-        text: '8',
+        text: 'localhost:C:\\Dados\\EMPRESA.GDB',
         color: '#FFFFFF',
         enabled: true,
         visible: true,
@@ -92,105 +91,339 @@ export const SAMPLE_DELPHI_PROJECTS: DelphiProject[] = [
         events: {},
       },
       {
-        id: 'btn-soma',
-        name: 'BtnSomar',
-        type: 'TButton',
+        id: 'ibc-db',
+        name: 'IBDatabase1',
+        type: 'TIBDatabase',
         parentId: null,
-        left: 20,
-        top: 160,
-        width: 108,
-        height: 30,
-        caption: 'Somar (+)',
+        left: 364,
+        top: 56,
+        width: 32,
+        height: 32,
+        databaseName: 'localhost:C:\\Dados\\EMPRESA.GDB',
+        connected: false,
         enabled: true,
         visible: true,
         tabOrder: 5,
-        events: { OnClick: 'BtnSomarClick' },
+        events: {},
       },
       {
-        id: 'btn-mult',
-        name: 'BtnMultiplicar',
-        type: 'TButton',
+        id: 'ibc-trn',
+        name: 'IBTransaction1',
+        type: 'TIBTransaction',
         parentId: null,
-        left: 140,
-        top: 160,
-        width: 112,
-        height: 30,
-        caption: 'Multiplicar (*)',
+        left: 402,
+        top: 56,
+        width: 32,
+        height: 32,
+        active: false,
         enabled: true,
         visible: true,
         tabOrder: 6,
-        events: { OnClick: 'BtnMultiplicarClick' },
+        events: {},
       },
       {
-        id: 'lbl-res',
-        name: 'LblResultado',
-        type: 'TLabel',
+        id: 'ibc-qry',
+        name: 'IBQuery1',
+        type: 'TIBQuery',
         parentId: null,
-        left: 20,
-        top: 212,
-        width: 232,
-        height: 24,
-        caption: 'Resultado: aguardando cálculo',
+        left: 440,
+        top: 56,
+        width: 32,
+        height: 32,
+        sql: ['SELECT CODIGO, NOME, CIDADE FROM CLIENTES ORDER BY CODIGO'],
+        active: false,
         enabled: true,
         visible: true,
         tabOrder: 7,
-        font: { name: 'MS Sans Serif', size: 9, color: '#1E3A8A', bold: true },
         events: {},
       },
       {
-        id: 'memo-hist',
-        name: 'MemoHistorico',
-        type: 'TMemo',
+        id: 'ibc-btn-con',
+        name: 'BtnConectar',
+        type: 'TButton',
         parentId: null,
-        left: 272,
-        top: 76,
-        width: 216,
-        height: 184,
-        lines: ['Histórico de Operações:'],
-        color: '#FFFFFF',
+        left: 484,
+        top: 60,
+        width: 88,
+        height: 28,
+        caption: 'Conectar',
         enabled: true,
         visible: true,
         tabOrder: 8,
-        events: {},
+        events: { OnClick: 'BtnConectarClick' },
       },
       {
-        id: 'btn-limpar',
-        name: 'BtnLimpar',
-        type: 'TBitBtn',
+        id: 'ibc-grp-dados',
+        name: 'GroupBoxDados',
+        type: 'TGroupBox',
         parentId: null,
-        left: 272,
-        top: 272,
-        width: 216,
-        height: 30,
-        caption: 'Limpar Histórico',
+        left: 16,
+        top: 118,
+        width: 568,
+        height: 116,
+        caption: 'Gravar Registro — Tabela CLIENTES',
         enabled: true,
         visible: true,
         tabOrder: 9,
+        events: {},
+      },
+      {
+        id: 'ibc-lbl-cod',
+        name: 'LblCodigo',
+        type: 'TLabel',
+        parentId: null,
+        left: 28,
+        top: 140,
+        width: 64,
+        height: 16,
+        caption: 'Código:',
+        enabled: true,
+        visible: true,
+        tabOrder: 10,
+        events: {},
+      },
+      {
+        id: 'ibc-edt-cod',
+        name: 'EditCodigo',
+        type: 'TEdit',
+        parentId: null,
+        left: 28,
+        top: 158,
+        width: 76,
+        height: 24,
+        text: '1',
+        color: '#FFFFFF',
+        enabled: true,
+        visible: true,
+        tabOrder: 11,
+        events: {},
+      },
+      {
+        id: 'ibc-lbl-nome',
+        name: 'LblNome',
+        type: 'TLabel',
+        parentId: null,
+        left: 116,
+        top: 140,
+        width: 180,
+        height: 16,
+        caption: 'Nome:',
+        enabled: true,
+        visible: true,
+        tabOrder: 12,
+        events: {},
+      },
+      {
+        id: 'ibc-edt-nome',
+        name: 'EditNome',
+        type: 'TEdit',
+        parentId: null,
+        left: 116,
+        top: 158,
+        width: 244,
+        height: 24,
+        text: 'João da Silva',
+        color: '#FFFFFF',
+        enabled: true,
+        visible: true,
+        tabOrder: 13,
+        events: {},
+      },
+      {
+        id: 'ibc-lbl-cid',
+        name: 'LblCidade',
+        type: 'TLabel',
+        parentId: null,
+        left: 372,
+        top: 140,
+        width: 140,
+        height: 16,
+        caption: 'Cidade:',
+        enabled: true,
+        visible: true,
+        tabOrder: 14,
+        events: {},
+      },
+      {
+        id: 'ibc-edt-cid',
+        name: 'EditCidade',
+        type: 'TEdit',
+        parentId: null,
+        left: 372,
+        top: 158,
+        width: 200,
+        height: 24,
+        text: 'Campinas',
+        color: '#FFFFFF',
+        enabled: true,
+        visible: true,
+        tabOrder: 15,
+        events: {},
+      },
+      {
+        id: 'ibc-btn-gravar',
+        name: 'BtnGravar',
+        type: 'TButton',
+        parentId: null,
+        left: 28,
+        top: 194,
+        width: 120,
+        height: 28,
+        caption: 'Gravar Dados',
+        enabled: true,
+        visible: true,
+        tabOrder: 16,
+        events: { OnClick: 'BtnGravarClick' },
+      },
+      {
+        id: 'ibc-btn-commit-global',
+        name: 'BtnCommitGlobal',
+        type: 'TButton',
+        parentId: null,
+        left: 156,
+        top: 194,
+        width: 136,
+        height: 28,
+        caption: 'Commit CLIENTES',
+        enabled: true,
+        visible: true,
+        tabOrder: 17,
+        events: { OnClick: 'BtnCommitGlobalClick' },
+      },
+      {
+        id: 'ibc-btn-limpar',
+        name: 'BtnLimpar',
+        type: 'TButton',
+        parentId: null,
+        left: 300,
+        top: 194,
+        width: 80,
+        height: 28,
+        caption: 'Limpar',
+        enabled: true,
+        visible: true,
+        tabOrder: 18,
         events: { OnClick: 'BtnLimparClick' },
       },
+      {
+        id: 'ibc-lbl-status',
+        name: 'LblStatus',
+        type: 'TLabel',
+        parentId: null,
+        left: 390,
+        top: 199,
+        width: 184,
+        height: 18,
+        caption: 'Status: Desconectado',
+        enabled: true,
+        visible: true,
+        tabOrder: 19,
+        font: { name: 'MS Sans Serif', size: 8, color: '#1E3A8A', bold: true },
+        events: {},
+      },
+      {
+        id: 'ibc-lbl-lista',
+        name: 'LblLista',
+        type: 'TLabel',
+        parentId: null,
+        left: 16,
+        top: 244,
+        width: 276,
+        height: 16,
+        caption: 'Registros gravados (CLIENTES):',
+        enabled: true,
+        visible: true,
+        tabOrder: 20,
+        events: {},
+      },
+      {
+        id: 'ibc-lst-clientes',
+        name: 'ListBoxClientes',
+        type: 'TListBox',
+        parentId: null,
+        left: 16,
+        top: 264,
+        width: 276,
+        height: 132,
+        items: [],
+        itemIndex: -1,
+        color: '#FFFFFF',
+        enabled: true,
+        visible: true,
+        tabOrder: 21,
+        events: {},
+      },
+      {
+        id: 'ibc-lbl-sql',
+        name: 'LblSqlLog',
+        type: 'TLabel',
+        parentId: null,
+        left: 308,
+        top: 244,
+        width: 276,
+        height: 16,
+        caption: 'SQL executado (InterBase):',
+        enabled: true,
+        visible: true,
+        tabOrder: 22,
+        events: {},
+      },
+      {
+        id: 'ibc-memo-sql',
+        name: 'MemoSQL',
+        type: 'TMemo',
+        parentId: null,
+        left: 308,
+        top: 264,
+        width: 276,
+        height: 132,
+        lines: ['Pronto para gravar na tabela CLIENTES.'],
+        color: '#FFFFFF',
+        enabled: true,
+        visible: true,
+        tabOrder: 23,
+        events: {},
+      },
     ],
-    pascalSource: `unit uCalculadora;
+    pascalSource: `unit uGravarClientesIB;
 
 interface
 
 uses
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
-  Dialogs, StdCtrls, ExtCtrls, Buttons;
+  Dialogs, StdCtrls, DB, IBCustomDataSet, IBDatabase, IBQuery;
 
 type
-  TFormCalc = class(TForm)
-    PanelTopo: TPanel;
-    Label1: TLabel;
-    EditA: TEdit;
-    Label2: TLabel;
-    EditB: TEdit;
-    BtnSomar: TButton;
-    BtnMultiplicar: TButton;
-    LblResultado: TLabel;
-    MemoHistorico: TMemo;
-    BtnLimpar: TBitBtn;
-    procedure BtnSomarClick(Sender: TObject);
-    procedure BtnMultiplicarClick(Sender: TObject);
+  TFrmGravarClientes = class(TForm)
+    GroupBoxBanco: TGroupBox;
+    RbLocal: TRadioButton;
+    RbGlobal: TRadioButton;
+    LblNomeBanco: TLabel;
+    EditNomeBanco: TEdit;
+    IBDatabase1: TIBDatabase;
+    IBTransaction1: TIBTransaction;
+    IBQuery1: TIBQuery;
+    BtnConectar: TButton;
+    GroupBoxDados: TGroupBox;
+    LblCodigo: TLabel;
+    EditCodigo: TEdit;
+    LblNome: TLabel;
+    EditNome: TEdit;
+    LblCidade: TLabel;
+    EditCidade: TEdit;
+    BtnGravar: TButton;
+    BtnCommitGlobal: TButton;
+    BtnLimpar: TButton;
+    LblStatus: TLabel;
+    LblLista: TLabel;
+    ListBoxClientes: TListBox;
+    LblSqlLog: TLabel;
+    MemoSQL: TMemo;
+    procedure RbLocalClick(Sender: TObject);
+    procedure RbGlobalClick(Sender: TObject);
+    procedure BtnConectarClick(Sender: TObject);
+    procedure BtnGravarClick(Sender: TObject);
+    procedure BtnCommitGlobalClick(Sender: TObject);
     procedure BtnLimparClick(Sender: TObject);
   private
     { Private declarations }
@@ -199,39 +432,129 @@ type
   end;
 
 var
-  FormCalc: TFormCalc;
+  FrmGravarClientes: TFrmGravarClientes;
 
 implementation
 
 {$R *.dfm}
 
-procedure TFormCalc.BtnSomarClick(Sender: TObject);
-var
-  A, B, Res: Double;
+procedure TFrmGravarClientes.RbLocalClick(Sender: TObject);
 begin
-  A := StrToFloatDef(EditA.Text, 0);
-  B := StrToFloatDef(EditB.Text, 0);
-  Res := A + B;
-  LblResultado.Caption := 'Resultado: ' + FloatToStr(Res);
-  MemoHistorico.Lines.Add(EditA.Text + ' + ' + EditB.Text + ' = ' + FloatToStr(Res));
+  RbLocal.Checked := True;
+  RbGlobal.Checked := False;
+  EditNomeBanco.Text := 'localhost:C:\\Dados\\EMPRESA.GDB';
+  MemoSQL.Lines.Add('Banco selecionado: Local');
 end;
 
-procedure TFormCalc.BtnMultiplicarClick(Sender: TObject);
-var
-  A, B, Res: Double;
+procedure TFrmGravarClientes.RbGlobalClick(Sender: TObject);
 begin
-  A := StrToFloatDef(EditA.Text, 0);
-  B := StrToFloatDef(EditB.Text, 0);
-  Res := A * B;
-  LblResultado.Caption := 'Resultado: ' + FloatToStr(Res);
-  MemoHistorico.Lines.Add(EditA.Text + ' * ' + EditB.Text + ' = ' + FloatToStr(Res));
+  RbLocal.Checked := False;
+  RbGlobal.Checked := True;
+  EditNomeBanco.Text := 'Global';
+  MemoSQL.Lines.Add('Banco selecionado: Global');
 end;
 
-procedure TFormCalc.BtnLimparClick(Sender: TObject);
+procedure TFrmGravarClientes.BtnConectarClick(Sender: TObject);
 begin
-  MemoHistorico.Lines.Clear;
-  MemoHistorico.Lines.Add('Histórico limpo.');
-  LblResultado.Caption := 'Resultado: aguardando cálculo';
+  if Trim(EditNomeBanco.Text) = '' then
+  begin
+    ShowMessage('Informe o Nome do Banco antes de conectar.');
+    Exit;
+  end;
+
+  IBDatabase1.Connected := False;
+  IBDatabase1.DatabaseName := EditNomeBanco.Text;
+  IBDatabase1.Connected := True;
+  IBTransaction1.StartTransaction;
+
+  LblStatus.Caption := 'Status: Conectado (' + EditNomeBanco.Text + ')';
+  MemoSQL.Lines.Add('Conectado em: ' + IBDatabase1.DatabaseName);
+end;
+
+procedure TFrmGravarClientes.BtnGravarClick(Sender: TObject);
+var
+  Cod: Integer;
+  SqlCmd: String;
+begin
+  if Trim(EditCodigo.Text) = '' then
+  begin
+    ShowMessage('Informe o Código do cliente.');
+    Exit;
+  end;
+
+  if Trim(EditNome.Text) = '' then
+  begin
+    ShowMessage('Informe o Nome do cliente.');
+    Exit;
+  end;
+
+  Cod := StrToIntDef(EditCodigo.Text, 0);
+  if Cod <= 0 then
+  begin
+    ShowMessage('O Código deve ser um número inteiro maior que zero.');
+    Exit;
+  end;
+
+  if not IBDatabase1.Connected then
+  begin
+    IBDatabase1.DatabaseName := EditNomeBanco.Text;
+    IBDatabase1.Connected := True;
+  end;
+
+  if not IBTransaction1.Active then
+    IBTransaction1.StartTransaction;
+
+  SqlCmd := 'INSERT INTO CLIENTES (CODIGO, NOME, CIDADE) VALUES (' +
+    IntToStr(Cod) + ', ' + QuotedStr(Trim(EditNome.Text)) + ', ' +
+    QuotedStr(Trim(EditCidade.Text)) + ')';
+
+  IBQuery1.Close;
+  IBQuery1.SQL.Clear;
+  IBQuery1.SQL.Add(SqlCmd);
+  IBQuery1.ExecSQL;
+  IBTransaction1.Commit;
+
+  ListBoxClientes.Items.Add(IntToStr(Cod) + ' - ' + Trim(EditNome.Text) + ' (' + Trim(EditCidade.Text) + ')');
+  MemoSQL.Lines.Add(SqlCmd + ';');
+  MemoSQL.Lines.Add('COMMIT; -- Gravado!');
+
+  LblStatus.Caption := 'Status: Gravado código ' + IntToStr(Cod);
+  EditCodigo.Text := IntToStr(Cod + 1);
+  EditNome.Clear;
+  EditCidade.Clear;
+  EditNome.SetFocus;
+end;
+
+procedure TFrmGravarClientes.BtnCommitGlobalClick(Sender: TObject);
+begin
+  RbLocal.Checked := False;
+  RbGlobal.Checked := True;
+  if not SameText(Trim(EditNomeBanco.Text), 'Global') then
+    EditNomeBanco.Text := 'Global';
+
+  IBDatabase1.Connected := False;
+  IBDatabase1.DatabaseName := EditNomeBanco.Text;
+  IBDatabase1.Connected := True;
+
+  if not IBTransaction1.Active then
+    IBTransaction1.StartTransaction;
+
+  IBQuery1.Close;
+  IBQuery1.SQL.Clear;
+  IBQuery1.SQL.Add('SELECT CODIGO, NOME, CIDADE FROM CLIENTES ORDER BY CODIGO');
+  IBQuery1.Open;
+  IBTransaction1.Commit;
+
+  LblStatus.Caption := 'Status: Commit CLIENTES (Global) OK';
+  MemoSQL.Lines.Add('COMMIT; -- Tabela CLIENTES confirmada em Global às ' + TimeToStr(Now));
+  ShowMessage('Commit realizado na tabela CLIENTES do banco Global!');
+end;
+
+procedure TFrmGravarClientes.BtnLimparClick(Sender: TObject);
+begin
+  EditNome.Clear;
+  EditCidade.Clear;
+  EditNome.SetFocus;
 end;
 
 end.`,
@@ -647,68 +970,68 @@ end.`,
     unitName: 'uConsultaIB',
     formName: 'FrmInterBase',
     formClass: 'TFrmInterBase',
-    formCaption: 'Delphi 7 — InterBase Express (IBX)',
+    formCaption: 'Delphi 7 — Conexão InterBase (IBX)',
     formWidth: 560,
-    formHeight: 380,
+    formHeight: 400,
     formColor: '#D4D0C8',
     components: [
       {
-        id: 'ib-db',
-        name: 'IBDatabase1',
-        type: 'TIBDatabase',
+        id: 'ib-grp-banco',
+        name: 'GroupBoxBanco',
+        type: 'TGroupBox',
         parentId: null,
-        left: 24,
-        top: 24,
-        width: 32,
-        height: 32,
-        databaseName: 'localhost:C:\\Dados\\EMPRESA.GDB',
-        connected: false,
+        left: 16,
+        top: 16,
+        width: 528,
+        height: 128,
+        caption: 'Banco',
         enabled: true,
         visible: true,
         tabOrder: 0,
         events: {},
       },
       {
-        id: 'ib-trn',
-        name: 'IBTransaction1',
-        type: 'TIBTransaction',
+        id: 'ib-rb-local',
+        name: 'RbLocal',
+        type: 'TRadioButton',
         parentId: null,
-        left: 72,
-        top: 24,
-        width: 32,
-        height: 32,
-        active: false,
+        left: 32,
+        top: 42,
+        width: 96,
+        height: 20,
+        caption: 'Local',
+        checked: true,
         enabled: true,
         visible: true,
         tabOrder: 1,
-        events: {},
+        events: { OnClick: 'RbLocalClick' },
       },
       {
-        id: 'ib-qry',
-        name: 'IBQuery1',
-        type: 'TIBQuery',
+        id: 'ib-rb-global',
+        name: 'RbGlobal',
+        type: 'TRadioButton',
         parentId: null,
-        left: 120,
-        top: 24,
-        width: 32,
-        height: 32,
-        sql: ['SELECT CODIGO, NOME, CIDADE FROM CLIENTES ORDER BY NOME'],
-        active: false,
+        left: 144,
+        top: 42,
+        width: 96,
+        height: 20,
+        caption: 'Global',
+        checked: false,
         enabled: true,
         visible: true,
         tabOrder: 2,
-        events: {},
+        events: { OnClick: 'RbGlobalClick' },
       },
       {
         id: 'ib-lbl-db',
-        name: 'LblBanco',
+        name: 'LblNomeBanco',
         type: 'TLabel',
         parentId: null,
-        left: 24,
+        left: 32,
         top: 72,
         width: 140,
         height: 16,
-        caption: 'Caminho do Banco (.GDB):',
+        caption: 'Nome do Banco:',
         enabled: true,
         visible: true,
         tabOrder: 3,
@@ -716,11 +1039,11 @@ end.`,
       },
       {
         id: 'ib-edt-db',
-        name: 'EditDatabase',
+        name: 'EditNomeBanco',
         type: 'TEdit',
         parentId: null,
-        left: 24,
-        top: 92,
+        left: 32,
+        top: 94,
         width: 344,
         height: 24,
         text: 'localhost:C:\\Dados\\EMPRESA.GDB',
@@ -735,45 +1058,123 @@ end.`,
         name: 'BtnConectar',
         type: 'TButton',
         parentId: null,
-        left: 384,
-        top: 90,
-        width: 152,
+        left: 392,
+        top: 92,
+        width: 136,
         height: 28,
-        caption: 'Conectar & Abrir Query',
+        caption: 'Conectar',
         enabled: true,
         visible: true,
         tabOrder: 5,
         events: { OnClick: 'BtnConectarClick' },
       },
       {
+        id: 'ib-db',
+        name: 'IBDatabase1',
+        type: 'TIBDatabase',
+        parentId: null,
+        left: 24,
+        top: 158,
+        width: 32,
+        height: 32,
+        databaseName: 'localhost:C:\\Dados\\EMPRESA.GDB',
+        connected: false,
+        enabled: true,
+        visible: true,
+        tabOrder: 6,
+        events: {},
+      },
+      {
+        id: 'ib-trn',
+        name: 'IBTransaction1',
+        type: 'TIBTransaction',
+        parentId: null,
+        left: 68,
+        top: 158,
+        width: 32,
+        height: 32,
+        active: false,
+        enabled: true,
+        visible: true,
+        tabOrder: 7,
+        events: {},
+      },
+      {
+        id: 'ib-qry',
+        name: 'IBQuery1',
+        type: 'TIBQuery',
+        parentId: null,
+        left: 112,
+        top: 158,
+        width: 32,
+        height: 32,
+        sql: ['SELECT CODIGO, NOME, CIDADE FROM CLIENTES ORDER BY NOME'],
+        active: false,
+        enabled: true,
+        visible: true,
+        tabOrder: 8,
+        events: {},
+      },
+      {
+        id: 'ib-btn-desc',
+        name: 'BtnDesconectar',
+        type: 'TButton',
+        parentId: null,
+        left: 248,
+        top: 158,
+        width: 132,
+        height: 28,
+        caption: 'Desconectar',
+        enabled: true,
+        visible: true,
+        tabOrder: 9,
+        events: { OnClick: 'BtnDesconectarClick' },
+      },
+      {
         id: 'ib-btn-commit',
         name: 'BtnCommit',
         type: 'TButton',
         parentId: null,
-        left: 384,
-        top: 126,
-        width: 152,
+        left: 392,
+        top: 158,
+        width: 136,
         height: 28,
         caption: 'Commit Transação',
         enabled: true,
         visible: true,
-        tabOrder: 6,
+        tabOrder: 10,
         events: { OnClick: 'BtnCommitClick' },
+      },
+      {
+        id: 'ib-lbl-status',
+        name: 'LblStatusConexao',
+        type: 'TLabel',
+        parentId: null,
+        left: 16,
+        top: 198,
+        width: 528,
+        height: 18,
+        caption: 'Status: Desconectado',
+        enabled: true,
+        visible: true,
+        tabOrder: 11,
+        font: { name: 'MS Sans Serif', size: 8, color: '#1E3A8A', bold: true },
+        events: {},
       },
       {
         id: 'ib-memo',
         name: 'MemoSQL',
         type: 'TMemo',
         parentId: null,
-        left: 24,
-        top: 168,
-        width: 512,
-        height: 152,
-        lines: ['Aguardando conexão IBDatabase1...'],
+        left: 16,
+        top: 222,
+        width: 528,
+        height: 136,
+        lines: ['Aguardando conexão IBDatabase1 (Local ou Global)...'],
         color: '#FFFFFF',
         enabled: true,
         visible: true,
-        tabOrder: 7,
+        tabOrder: 12,
         events: {},
       },
     ],
@@ -787,15 +1188,23 @@ uses
 
 type
   TFrmInterBase = class(TForm)
+    GroupBoxBanco: TGroupBox;
+    RbLocal: TRadioButton;
+    RbGlobal: TRadioButton;
+    LblNomeBanco: TLabel;
+    EditNomeBanco: TEdit;
+    BtnConectar: TButton;
     IBDatabase1: TIBDatabase;
     IBTransaction1: TIBTransaction;
     IBQuery1: TIBQuery;
-    LblBanco: TLabel;
-    EditDatabase: TEdit;
-    BtnConectar: TButton;
+    BtnDesconectar: TButton;
     BtnCommit: TButton;
+    LblStatusConexao: TLabel;
     MemoSQL: TMemo;
+    procedure RbLocalClick(Sender: TObject);
+    procedure RbGlobalClick(Sender: TObject);
     procedure BtnConectarClick(Sender: TObject);
+    procedure BtnDesconectarClick(Sender: TObject);
     procedure BtnCommitClick(Sender: TObject);
   private
     { Private declarations }
@@ -810,24 +1219,305 @@ implementation
 
 {$R *.dfm}
 
-procedure TFrmInterBase.BtnConectarClick(Sender: TObject);
+procedure TFrmInterBase.RbLocalClick(Sender: TObject);
 begin
-  IBDatabase1.DatabaseName := EditDatabase.Text;
+  RbLocal.Checked := True;
+  RbGlobal.Checked := False;
+  EditNomeBanco.Text := 'localhost:C:\\Dados\\EMPRESA.GDB';
+  MemoSQL.Lines.Add('Modo selecionado: Banco Local');
+end;
+
+procedure TFrmInterBase.RbGlobalClick(Sender: TObject);
+begin
+  RbLocal.Checked := False;
+  RbGlobal.Checked := True;
+  EditNomeBanco.Text := 'SERVIDOR:C:\\Dados\\EMPRESA.GDB';
+  MemoSQL.Lines.Add('Modo selecionado: Banco Global (Rede)');
+end;
+
+procedure TFrmInterBase.BtnConectarClick(Sender: TObject);
+var
+  Modo: String;
+begin
+  if Trim(EditNomeBanco.Text) = '' then
+  begin
+    ShowMessage('Informe o Nome do Banco (.GDB) antes de conectar.');
+    Exit;
+  end;
+
+  if RbGlobal.Checked then
+    Modo := 'Global'
+  else
+    Modo := 'Local';
+
+  IBDatabase1.Connected := False;
+  IBDatabase1.DatabaseName := EditNomeBanco.Text;
   IBDatabase1.Connected := True;
   IBTransaction1.StartTransaction;
   IBQuery1.Close;
   IBQuery1.SQL.Clear;
   IBQuery1.SQL.Add('SELECT CODIGO, NOME, CIDADE FROM CLIENTES ORDER BY NOME');
   IBQuery1.Open;
-  MemoSQL.Lines.Add('Conectado em: ' + IBDatabase1.DatabaseName);
-  MemoSQL.Lines.Add('Query ativa! Registros retornados: ' + IntToStr(IBQuery1.RecordCount));
+
+  LblStatusConexao.Caption := 'Status: Conectado (' + Modo + ')';
+  MemoSQL.Lines.Add('[' + Modo + '] Conectado em: ' + IBDatabase1.DatabaseName);
+  MemoSQL.Lines.Add('IBQuery1 aberta! Registros: ' + IntToStr(IBQuery1.RecordCount));
+end;
+
+procedure TFrmInterBase.BtnDesconectarClick(Sender: TObject);
+begin
+  IBQuery1.Close;
+  if IBTransaction1.Active then
+    IBTransaction1.Rollback;
+  IBDatabase1.Connected := False;
+  LblStatusConexao.Caption := 'Status: Desconectado';
+  MemoSQL.Lines.Add('Conexão InterBase encerrada.');
 end;
 
 procedure TFrmInterBase.BtnCommitClick(Sender: TObject);
 begin
-  IBTransaction1.Commit;
-  IBQuery1.Close;
-  MemoSQL.Lines.Add('Transação confirmada (Commit) às ' + TimeToStr(Now));
+  if IBTransaction1.Active then
+  begin
+    IBTransaction1.Commit;
+    MemoSQL.Lines.Add('Transação confirmada (Commit) às ' + TimeToStr(Now));
+  end
+  else
+    ShowMessage('Nenhuma transação ativa para confirmar.');
+end;
+
+end.`,
+  },
+  {
+    id: 'calc-vcl',
+    projectName: 'CalculadoraVCL.dpr',
+    unitName: 'uCalculadora',
+    formName: 'FormCalc',
+    formClass: 'TFormCalc',
+    formCaption: 'Delphi 7 — Calculadora VCL',
+    formWidth: 520,
+    formHeight: 360,
+    formColor: '#D4D0C8',
+    components: [
+      {
+        id: 'pnl-header',
+        name: 'PanelTopo',
+        type: 'TPanel',
+        parentId: null,
+        left: 16,
+        top: 16,
+        width: 472,
+        height: 44,
+        caption: 'Calculadora Aritmética VCL (Object Pascal)',
+        color: '#1E3A8A',
+        enabled: true,
+        visible: true,
+        tabOrder: 0,
+        font: { name: 'MS Sans Serif', size: 9, color: '#FFFFFF', bold: true },
+        events: {},
+      },
+      {
+        id: 'lbl-val1',
+        name: 'Label1',
+        type: 'TLabel',
+        parentId: null,
+        left: 20,
+        top: 80,
+        width: 88,
+        height: 18,
+        caption: 'Valor A:',
+        enabled: true,
+        visible: true,
+        tabOrder: 1,
+        events: {},
+      },
+      {
+        id: 'edt-val1',
+        name: 'EditA',
+        type: 'TEdit',
+        parentId: null,
+        left: 112,
+        top: 76,
+        width: 140,
+        height: 24,
+        text: '42',
+        color: '#FFFFFF',
+        enabled: true,
+        visible: true,
+        tabOrder: 2,
+        events: {},
+      },
+      {
+        id: 'lbl-val2',
+        name: 'Label2',
+        type: 'TLabel',
+        parentId: null,
+        left: 20,
+        top: 116,
+        width: 88,
+        height: 18,
+        caption: 'Valor B:',
+        enabled: true,
+        visible: true,
+        tabOrder: 3,
+        events: {},
+      },
+      {
+        id: 'edt-val2',
+        name: 'EditB',
+        type: 'TEdit',
+        parentId: null,
+        left: 112,
+        top: 112,
+        width: 140,
+        height: 24,
+        text: '8',
+        color: '#FFFFFF',
+        enabled: true,
+        visible: true,
+        tabOrder: 4,
+        events: {},
+      },
+      {
+        id: 'btn-soma',
+        name: 'BtnSomar',
+        type: 'TButton',
+        parentId: null,
+        left: 20,
+        top: 160,
+        width: 108,
+        height: 30,
+        caption: 'Somar (+)',
+        enabled: true,
+        visible: true,
+        tabOrder: 5,
+        events: { OnClick: 'BtnSomarClick' },
+      },
+      {
+        id: 'btn-mult',
+        name: 'BtnMultiplicar',
+        type: 'TButton',
+        parentId: null,
+        left: 140,
+        top: 160,
+        width: 112,
+        height: 30,
+        caption: 'Multiplicar (*)',
+        enabled: true,
+        visible: true,
+        tabOrder: 6,
+        events: { OnClick: 'BtnMultiplicarClick' },
+      },
+      {
+        id: 'lbl-res',
+        name: 'LblResultado',
+        type: 'TLabel',
+        parentId: null,
+        left: 20,
+        top: 212,
+        width: 232,
+        height: 24,
+        caption: 'Resultado: aguardando cálculo',
+        enabled: true,
+        visible: true,
+        tabOrder: 7,
+        font: { name: 'MS Sans Serif', size: 9, color: '#1E3A8A', bold: true },
+        events: {},
+      },
+      {
+        id: 'memo-hist',
+        name: 'MemoHistorico',
+        type: 'TMemo',
+        parentId: null,
+        left: 272,
+        top: 76,
+        width: 216,
+        height: 184,
+        lines: ['Histórico de Operações:'],
+        color: '#FFFFFF',
+        enabled: true,
+        visible: true,
+        tabOrder: 8,
+        events: {},
+      },
+      {
+        id: 'btn-limpar',
+        name: 'BtnLimpar',
+        type: 'TBitBtn',
+        parentId: null,
+        left: 272,
+        top: 272,
+        width: 216,
+        height: 30,
+        caption: 'Limpar Histórico',
+        enabled: true,
+        visible: true,
+        tabOrder: 9,
+        events: { OnClick: 'BtnLimparClick' },
+      },
+    ],
+    pascalSource: `unit uCalculadora;
+
+interface
+
+uses
+  Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
+  Dialogs, StdCtrls, ExtCtrls, Buttons;
+
+type
+  TFormCalc = class(TForm)
+    PanelTopo: TPanel;
+    Label1: TLabel;
+    EditA: TEdit;
+    Label2: TLabel;
+    EditB: TEdit;
+    BtnSomar: TButton;
+    BtnMultiplicar: TButton;
+    LblResultado: TLabel;
+    MemoHistorico: TMemo;
+    BtnLimpar: TBitBtn;
+    procedure BtnSomarClick(Sender: TObject);
+    procedure BtnMultiplicarClick(Sender: TObject);
+    procedure BtnLimparClick(Sender: TObject);
+  private
+    { Private declarations }
+  public
+    { Public declarations }
+  end;
+
+var
+  FormCalc: TFormCalc;
+
+implementation
+
+{$R *.dfm}
+
+procedure TFormCalc.BtnSomarClick(Sender: TObject);
+var
+  A, B, Res: Double;
+begin
+  A := StrToFloatDef(EditA.Text, 0);
+  B := StrToFloatDef(EditB.Text, 0);
+  Res := A + B;
+  LblResultado.Caption := 'Resultado: ' + FloatToStr(Res);
+  MemoHistorico.Lines.Add(EditA.Text + ' + ' + EditB.Text + ' = ' + FloatToStr(Res));
+end;
+
+procedure TFormCalc.BtnMultiplicarClick(Sender: TObject);
+var
+  A, B, Res: Double;
+begin
+  A := StrToFloatDef(EditA.Text, 0);
+  B := StrToFloatDef(EditB.Text, 0);
+  Res := A * B;
+  LblResultado.Caption := 'Resultado: ' + FloatToStr(Res);
+  MemoHistorico.Lines.Add(EditA.Text + ' * ' + EditB.Text + ' = ' + FloatToStr(Res));
+end;
+
+procedure TFormCalc.BtnLimparClick(Sender: TObject);
+begin
+  MemoHistorico.Lines.Clear;
+  MemoHistorico.Lines.Add('Histórico limpo.');
+  LblResultado.Caption := 'Resultado: aguardando cálculo';
 end;
 
 end.`,
@@ -836,10 +1526,11 @@ end.`,
 
 export const DELPHI7_BINARY_TARGETS: Record<string, ReaAnalysisReport> = {
   'delphi32.exe': {
-    targetName: 'delphi32.exe (Borland Delphi 7 Enterprise IDE)',
+    targetName: 'delphi32.exe — Exemplo ilustrativo (Borland Delphi 7 IDE)',
     targetType: 'PE32 Executable',
     fileSizeBytes: 548864,
-    sha256Prefix: 'D7B04F71',
+    sha256: 'Exemplo ilustrativo (nenhum arquivo real analisado)',
+    isIllustrativeExample: true,
     compilerSignature: 'Borland Delphi 7.0 (Build 4.453 / RTL70 + VCL70)',
     architecture: 'x86 (I386 / Win32)',
     imageBase: '0x00400000',
@@ -927,14 +1618,14 @@ export const DELPHI7_BINARY_TARGETS: Record<string, ReaAnalysisReport> = {
       { name: '.reloc', virtualAddress: '0x00084000', virtualSize: 28160, rawOffset: '0x0007D600', rawSize: 28672, characteristics: ['IDATA', 'READ'], role: 'Tabela de realocação de endereços base' },
     ],
     rttiClasses: [
-      { className: 'TAppBuilder', parentClass: 'TForm', unitName: 'AppMain.pas', offset: '0x00047120', methodsCount: 42, properties: ['ComponentPalette', 'SpeedBar', 'MainMenu', 'ActiveProject'], verified: true },
-      { className: 'TObjectInspector', parentClass: 'TForm', unitName: 'PropInsp.pas', offset: '0x00048A40', methodsCount: 28, properties: ['PropList', 'EventList', 'ComponentSelector', 'ActiveControl'], verified: true },
-      { className: 'TFormDesigner', parentClass: 'TComponent', unitName: 'Designers.pas', offset: '0x00049F10', methodsCount: 34, properties: ['GridSizeX', 'GridSizeY', 'SnapToGrid', 'Selection'], verified: true },
-      { className: 'TForm', parentClass: 'TScrollingWinControl', unitName: 'Forms.pas', offset: '0x0004B200', methodsCount: 31, properties: ['Caption', 'ClientWidth', 'ClientHeight', 'Color', 'OnCreate'], verified: true },
-      { className: 'TButton', parentClass: 'TButtonControl', unitName: 'StdCtrls.pas', offset: '0x0004B800', methodsCount: 14, properties: ['Caption', 'ModalResult', 'Default', 'OnClick'], verified: true },
-      { className: 'TEdit', parentClass: 'TCustomEdit', unitName: 'StdCtrls.pas', offset: '0x0004BC20', methodsCount: 18, properties: ['Text', 'MaxLength', 'ReadOnly', 'OnChange'], verified: true },
-      { className: 'TListBox', parentClass: 'TCustomListBox', unitName: 'StdCtrls.pas', offset: '0x0004C080', methodsCount: 21, properties: ['Items', 'ItemIndex', 'MultiSelect', 'OnDblClick'], verified: true },
-      { className: 'TTimer', parentClass: 'TComponent', unitName: 'ExtCtrls.pas', offset: '0x0004C610', methodsCount: 6, properties: ['Enabled', 'Interval', 'OnTimer'], verified: true },
+      { className: 'TAppBuilder', parentClass: 'TForm', unitName: 'AppMain.pas', offset: '0x00047120', methodsCount: null, properties: ['ComponentPalette', 'SpeedBar', 'MainMenu', 'ActiveProject'], verified: true, detectionSource: 'preset' },
+      { className: 'TObjectInspector', parentClass: 'TForm', unitName: 'PropInsp.pas', offset: '0x00048A40', methodsCount: null, properties: ['PropList', 'EventList', 'ComponentSelector', 'ActiveControl'], verified: true, detectionSource: 'preset' },
+      { className: 'TFormDesigner', parentClass: 'TComponent', unitName: 'Designers.pas', offset: '0x00049F10', methodsCount: null, properties: ['GridSizeX', 'GridSizeY', 'SnapToGrid', 'Selection'], verified: true, detectionSource: 'preset' },
+      { className: 'TForm', parentClass: 'TScrollingWinControl', unitName: 'Forms.pas', offset: '0x0004B200', methodsCount: null, properties: ['Caption', 'ClientWidth', 'ClientHeight', 'Color', 'OnCreate'], verified: true, detectionSource: 'preset' },
+      { className: 'TButton', parentClass: 'TButtonControl', unitName: 'StdCtrls.pas', offset: '0x0004B800', methodsCount: null, properties: ['Caption', 'ModalResult', 'Default', 'OnClick'], verified: true, detectionSource: 'preset' },
+      { className: 'TEdit', parentClass: 'TCustomEdit', unitName: 'StdCtrls.pas', offset: '0x0004BC20', methodsCount: null, properties: ['Text', 'MaxLength', 'ReadOnly', 'OnChange'], verified: true, detectionSource: 'preset' },
+      { className: 'TListBox', parentClass: 'TCustomListBox', unitName: 'StdCtrls.pas', offset: '0x0004C080', methodsCount: null, properties: ['Items', 'ItemIndex', 'MultiSelect', 'OnDblClick'], verified: true, detectionSource: 'preset' },
+      { className: 'TTimer', parentClass: 'TComponent', unitName: 'ExtCtrls.pas', offset: '0x0004C610', methodsCount: null, properties: ['Enabled', 'Interval', 'OnTimer'], verified: true, detectionSource: 'preset' },
     ],
     imports: [
       { dll: 'rtl70.bpl', symbols: ['@System@TObject@', '@Classes@TStream@ReadComponent', '@Typinfo@GetPropInfo', '@Sysutils@IntToStr'] },
@@ -1049,10 +1740,11 @@ end`,
     ],
   },
   'vcl70.bpl': {
-    targetName: 'vcl70.bpl (Visual Component Library Runtime Package)',
+    targetName: 'vcl70.bpl — Exemplo ilustrativo (Visual Component Library)',
     targetType: 'BPL Package',
     fileSizeBytes: 1384960,
-    sha256Prefix: '70BC1109',
+    sha256: 'Exemplo ilustrativo (nenhum arquivo real analisado)',
+    isIllustrativeExample: true,
     compilerSignature: 'Borland Delphi 7 Package (Flags: RunOnly, Designtime-Split)',
     architecture: 'x86 (I386 / Win32)',
     imageBase: '0x40000000',
@@ -1125,10 +1817,10 @@ end`,
       { name: '.rsrc', virtualAddress: '0x0011A000', virtualSize: 162000, rawOffset: '0x00116800', rawSize: 162304, characteristics: ['IDATA', 'READ'], role: 'Recursos Win32 (DFMs TPF0, DVCLAL, PACKAGEINFO, Ícones)' },
     ],
     rttiClasses: [
-      { className: 'TControl', parentClass: 'TComponent', unitName: 'Controls.pas', offset: '0x000C1200', methodsCount: 48, properties: ['Left', 'Top', 'Width', 'Height', 'Enabled', 'Visible'], verified: true },
-      { className: 'TWinControl', parentClass: 'TControl', unitName: 'Controls.pas', offset: '0x000C2800', methodsCount: 64, properties: ['Handle', 'TabOrder', 'TabStop', 'Controls'], verified: true },
-      { className: 'TProgressBar', parentClass: 'TWinControl', unitName: 'ComCtrls.pas', offset: '0x000C5900', methodsCount: 16, properties: ['Min', 'Max', 'Position', 'Step'], verified: true },
-      { className: 'TStringGrid', parentClass: 'TCustomDrawGrid', unitName: 'Grids.pas', offset: '0x000C7A10', methodsCount: 32, properties: ['ColCount', 'RowCount', 'Cells'], verified: true },
+      { className: 'TControl', parentClass: 'TComponent', unitName: 'Controls.pas', offset: '0x000C1200', methodsCount: null, properties: ['Left', 'Top', 'Width', 'Height', 'Enabled', 'Visible'], verified: true, detectionSource: 'preset' },
+      { className: 'TWinControl', parentClass: 'TControl', unitName: 'Controls.pas', offset: '0x000C2800', methodsCount: null, properties: ['Handle', 'TabOrder', 'TabStop', 'Controls'], verified: true, detectionSource: 'preset' },
+      { className: 'TProgressBar', parentClass: 'TWinControl', unitName: 'ComCtrls.pas', offset: '0x000C5900', methodsCount: null, properties: ['Min', 'Max', 'Position', 'Step'], verified: true, detectionSource: 'preset' },
+      { className: 'TStringGrid', parentClass: 'TCustomDrawGrid', unitName: 'Grids.pas', offset: '0x000C7A10', methodsCount: null, properties: ['ColCount', 'RowCount', 'Cells'], verified: true, detectionSource: 'preset' },
     ],
     imports: [
       { dll: 'rtl70.bpl', symbols: ['@Classes@TReader@', '@Classes@TWriter@', '@Classes@RegisterClass'] },

@@ -118,9 +118,10 @@ export interface RttiClassEntry {
   parentClass: string;
   unitName: string;
   offset: string;
-  methodsCount: number;
+  methodsCount: number | null;
   properties: string[];
   verified: boolean;
+  detectionSource?: 'dfm' | 'heuristic' | 'preset';
 }
 
 export interface ExtractedDfmResource {
@@ -137,7 +138,8 @@ export interface ReaAnalysisReport {
   targetName: string;
   targetType: 'PE32 Executable' | 'BPL Package' | 'DFM Form Resource' | 'Object Pascal Unit';
   fileSizeBytes: number;
-  sha256Prefix: string;
+  sha256: string;
+  isIllustrativeExample?: boolean;
   compilerSignature: string;
   architecture: string;
   imageBase: string;
