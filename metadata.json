@@ -1,0 +1,8 @@
+{
+  "name": "Delphi 7 REA Studio",
+  "description": "Ambiente interativo de engenharia reversa do Borland Delphi 7 baseado na arquitetura REA, com designer visual VCL, inspetor de objetos, editor Object Pascal e decodificador PE/DFM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
