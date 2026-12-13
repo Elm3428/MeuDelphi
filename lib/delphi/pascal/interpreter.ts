@@ -130,12 +130,27 @@ export function executePascalEvent(
     if (p === 'items.count') return c.items?.length ?? 0;
     if (p === 'lines.count') return c.lines?.length ?? 0;
     if (p === 'lines.text') return (c.lines ?? []).join('\n');
-    if (p === 'sql.text') return (c.sql ?? []).join('\n');
+    if (p === 'sql.text' || p === 'commandtext') return (c.sql ?? []).join('\n');
     if (p === 'sql.count') return c.sql?.length ?? 0;
     if (p === 'databasename') return c.databaseName ?? '';
+    if (p === 'connectionname') return c.connectionName ?? '';
+    if (p === 'drivername') return c.driverName ?? '';
+    if (p === 'sqlconnection') return c.sqlConnection ?? '';
+    if (p === 'storedprocname') return c.storedProcName ?? '';
     if (p === 'tablename') return c.tableName ?? '';
     if (p === 'connected') return Boolean(c.connected);
     if (p === 'active') return Boolean(c.active);
+    if (p === 'dataset') return c.dataSet ?? '';
+    if (p === 'dataset.active') {
+      const linked = c.dataSet ? findComp(c.dataSet) : undefined;
+      return Boolean(linked?.active);
+    }
+    if (p === 'autoedit') return c.autoEdit ?? true;
+    if (p === 'providername') return c.providerName ?? '';
+    if (p === 'filename' || p === 'sourcexmlfile' || p === 'xmldatafile') return c.fileName ?? '';
+    if (p === 'datasource') return c.dataSource ?? '';
+    if (p === 'datafield') return c.dataField ?? '';
+    if (p === 'readonly') return Boolean(c.readOnly);
     if (p === 'recordcount') return c.active ? Math.max(1, c.sql?.length ?? 3) : 0;
     if (p === 'tag') return c.tag ?? 0;
     if (p === 'color') return c.color ?? '#D4D0C8';
@@ -166,10 +181,27 @@ export function executePascalEvent(
     else if (p === 'color') c.color = String(value ?? '#D4D0C8');
     else if (p === 'interval') c.interval = Number(value) || 1000;
     else if (p === 'databasename') c.databaseName = String(value ?? '');
+    else if (p === 'connectionname') c.connectionName = String(value ?? '');
+    else if (p === 'drivername') c.driverName = String(value ?? '');
+    else if (p === 'sqlconnection') c.sqlConnection = String(value ?? '');
+    else if (p === 'storedprocname') c.storedProcName = String(value ?? '');
     else if (p === 'tablename') c.tableName = String(value ?? '');
     else if (p === 'connected') c.connected = Boolean(value);
     else if (p === 'active') c.active = Boolean(value);
-    else if (p === 'sql.text') c.sql = String(value ?? '').split('\n');
+    else if (p === 'dataset') c.dataSet = String(value ?? '');
+    else if (p === 'dataset.active') {
+      const linked = c.dataSet ? findComp(c.dataSet) : undefined;
+      if (linked) linked.active = Boolean(value);
+    }
+    else if (p === 'autoedit') c.autoEdit = Boolean(value);
+    else if (p === 'providername') c.providerName = String(value ?? '');
+    else if (p === 'filename' || p === 'sourcexmlfile' || p === 'xmldatafile') {
+      c.fileName = String(value ?? '');
+    }
+    else if (p === 'datasource') c.dataSource = String(value ?? '');
+    else if (p === 'datafield') c.dataField = String(value ?? '');
+    else if (p === 'readonly') c.readOnly = Boolean(value);
+    else if (p === 'sql.text' || p === 'commandtext') c.sql = String(value ?? '').split('\n');
     else if (p === 'lines.text') c.lines = String(value ?? '').split('\n');
   };
 
@@ -349,14 +381,22 @@ export function executePascalEvent(
       comp.sql = [];
       return null;
     }
-    if (rest === 'open') {
-      if (comp.type === 'TIBDatabase') comp.connected = true;
-      else comp.active = true;
+    if (rest === 'open' || rest === 'dataset.open') {
+      if (rest === 'dataset.open' && comp.dataSet) {
+        const linked = findComp(comp.dataSet);
+        if (linked) linked.active = true;
+      } else if (comp.type === 'TIBDatabase' || comp.type === 'TSQLConnection') {
+        comp.connected = true;
+      } else comp.active = true;
       return null;
     }
-    if (rest === 'close') {
-      if (comp.type === 'TIBDatabase') comp.connected = false;
-      else comp.active = false;
+    if (rest === 'close' || rest === 'dataset.close') {
+      if (rest === 'dataset.close' && comp.dataSet) {
+        const linked = findComp(comp.dataSet);
+        if (linked) linked.active = false;
+      } else if (comp.type === 'TIBDatabase' || comp.type === 'TSQLConnection') {
+        comp.connected = false;
+      } else comp.active = false;
       return null;
     }
     if (rest === 'execsql' || rest === 'execproc' || rest === 'starttransaction') {
@@ -368,9 +408,17 @@ export function executePascalEvent(
       return null;
     }
     if (rest === 'clear') {
-      if (comp.type === 'TEdit' || comp.type === 'TComboBox') comp.text = '';
-      if (comp.type === 'TMemo') comp.lines = [];
-      if (comp.type === 'TListBox') {
+      if (
+        comp.type === 'TEdit' ||
+        comp.type === 'TComboBox' ||
+        comp.type === 'TDBEdit' ||
+        comp.type === 'TDBComboBox' ||
+        comp.type === 'TDBLookupComboBox'
+      ) {
+        comp.text = '';
+      }
+      if (comp.type === 'TMemo' || comp.type === 'TDBMemo') comp.lines = [];
+      if (comp.type === 'TListBox' || comp.type === 'TDBListBox') {
         comp.items = [];
         comp.itemIndex = -1;
       }
@@ -483,6 +531,8 @@ export function executePascalEvent(
           [
             'open',
             'close',
+            'dataset.open',
+            'dataset.close',
             'execsql',
             'execproc',
             'starttransaction',

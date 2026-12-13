@@ -1,4 +1,4 @@
-import { KNOWN_VCL_TYPE_SET } from './componentRegistry';
+import { COMPONENT_REGISTRY, KNOWN_VCL_TYPE_SET } from './componentRegistry';
 import type { DelphiProject, VclComponent, VclComponentType } from './types';
 
 const KNOWN_VCL_TYPES = KNOWN_VCL_TYPE_SET;
@@ -299,6 +299,21 @@ export function parseTextDfm(dfmText: string): {
         case 'DatabaseName':
           c.databaseName = unquoteDelphiString(val);
           break;
+        case 'ConnectionName':
+          c.connectionName = unquoteDelphiString(val);
+          break;
+        case 'DriverName':
+          c.driverName = unquoteDelphiString(val);
+          break;
+        case 'SQLConnection':
+          c.sqlConnection = val.trim();
+          break;
+        case 'StoredProcName':
+          c.storedProcName = unquoteDelphiString(val);
+          break;
+        case 'CommandText':
+          c.sql = unquoteDelphiString(val).split('\n');
+          break;
         case 'TableName':
           c.tableName = unquoteDelphiString(val);
           break;
@@ -307,6 +322,26 @@ export function parseTextDfm(dfmText: string): {
           break;
         case 'Active':
           c.active = val.toLowerCase() === 'true';
+          break;
+        case 'DataSet':
+          c.dataSet = val.trim();
+          break;
+        case 'AutoEdit':
+          c.autoEdit = val.toLowerCase() === 'true';
+          break;
+        case 'ProviderName':
+          c.providerName = unquoteDelphiString(val);
+          break;
+        case 'FileName':
+        case 'SourceXmlFile':
+        case 'XMLDataFile':
+          c.fileName = unquoteDelphiString(val);
+          break;
+        case 'DataSource':
+          c.dataSource = val.trim();
+          break;
+        case 'DataField':
+          c.dataField = unquoteDelphiString(val);
           break;
         case 'TabOrder':
           c.tabOrder = Number(val) || 0;
@@ -345,6 +380,12 @@ export function parseTextDfm(dfmText: string): {
           break;
         case 'BeforeConnect':
           c.events = { ...c.events, BeforeConnect: val };
+          break;
+        case 'OnDataChange':
+          c.events = { ...c.events, OnDataChange: val };
+          break;
+        case 'OnStateChange':
+          c.events = { ...c.events, OnStateChange: val };
           break;
       }
     }
@@ -768,8 +809,7 @@ export function serializeToDfm(project: DelphiProject): string {
       lines.push(`${indent}object ${c.name}: ${c.type}`);
       lines.push(`${indent}  Left = ${Math.round(c.left)}`);
       lines.push(`${indent}  Top = ${Math.round(c.top)}`);
-      const isNonVisual =
-        c.type === 'TTimer' || c.type.startsWith('TIB');
+      const isNonVisual = Boolean(COMPONENT_REGISTRY[c.type]?.isNonVisual);
       if (!isNonVisual) {
         lines.push(`${indent}  Width = ${Math.round(c.width)}`);
         lines.push(`${indent}  Height = ${Math.round(c.height)}`);
@@ -795,6 +835,18 @@ export function serializeToDfm(project: DelphiProject): string {
       if (c.databaseName !== undefined) {
         lines.push(`${indent}  DatabaseName = '${c.databaseName.replace(/'/g, "''")}'`);
       }
+      if (c.connectionName !== undefined) {
+        lines.push(`${indent}  ConnectionName = '${c.connectionName.replace(/'/g, "''")}'`);
+      }
+      if (c.driverName !== undefined) {
+        lines.push(`${indent}  DriverName = '${c.driverName.replace(/'/g, "''")}'`);
+      }
+      if (c.sqlConnection) {
+        lines.push(`${indent}  SQLConnection = ${c.sqlConnection}`);
+      }
+      if (c.storedProcName !== undefined) {
+        lines.push(`${indent}  StoredProcName = '${c.storedProcName.replace(/'/g, "''")}'`);
+      }
       if (c.tableName !== undefined) {
         lines.push(`${indent}  TableName = '${c.tableName.replace(/'/g, "''")}'`);
       }
@@ -803,6 +855,33 @@ export function serializeToDfm(project: DelphiProject): string {
       }
       if (c.active !== undefined) {
         lines.push(`${indent}  Active = ${c.active ? 'True' : 'False'}`);
+      }
+      if (c.dataSet) {
+        lines.push(`${indent}  DataSet = ${c.dataSet}`);
+      }
+      if (c.autoEdit !== undefined) {
+        lines.push(`${indent}  AutoEdit = ${c.autoEdit ? 'True' : 'False'}`);
+      }
+      if (c.providerName) {
+        lines.push(`${indent}  ProviderName = '${c.providerName.replace(/'/g, "''")}'`);
+      }
+      if (c.fileName) {
+        const fileKey =
+          c.type === 'TXMLTransform'
+            ? 'SourceXmlFile'
+            : c.type === 'TXMLTransformProvider'
+            ? 'XMLDataFile'
+            : 'FileName';
+        lines.push(`${indent}  ${fileKey} = '${c.fileName.replace(/'/g, "''")}'`);
+      }
+      if (c.dataSource) {
+        lines.push(`${indent}  DataSource = ${c.dataSource}`);
+      }
+      if (c.dataField) {
+        lines.push(`${indent}  DataField = '${c.dataField.replace(/'/g, "''")}'`);
+      }
+      if (c.readOnly) {
+        lines.push(`${indent}  ReadOnly = True`);
       }
       if (c.type !== 'TLabel' && !isNonVisual) {
         lines.push(`${indent}  TabOrder = ${c.tabOrder}`);
@@ -822,11 +901,18 @@ export function serializeToDfm(project: DelphiProject): string {
         lines.push(`${indent}  )`);
       }
       if (c.sql && c.sql.length > 0) {
-        lines.push(`${indent}  SQL.Strings = (`);
-        for (const s of c.sql) {
-          lines.push(`${indent}    '${s.replace(/'/g, "''")}'`);
+        if (c.type === 'TSQLDataSet') {
+          const encodedCmd = c.sql
+            .map((s) => `'${s.replace(/'/g, "''")}'`)
+            .join(' + #10 + ');
+          lines.push(`${indent}  CommandText = ${encodedCmd}`);
+        } else {
+          lines.push(`${indent}  SQL.Strings = (`);
+          for (const s of c.sql) {
+            lines.push(`${indent}    '${s.replace(/'/g, "''")}'`);
+          }
+          lines.push(`${indent}  )`);
         }
-        lines.push(`${indent}  )`);
       }
       if (c.events.OnClick) lines.push(`${indent}  OnClick = ${c.events.OnClick}`);
       if (c.events.OnChange) lines.push(`${indent}  OnChange = ${c.events.OnChange}`);
@@ -834,6 +920,8 @@ export function serializeToDfm(project: DelphiProject): string {
       if (c.events.OnTimer) lines.push(`${indent}  OnTimer = ${c.events.OnTimer}`);
       if (c.events.AfterOpen) lines.push(`${indent}  AfterOpen = ${c.events.AfterOpen}`);
       if (c.events.BeforeConnect) lines.push(`${indent}  BeforeConnect = ${c.events.BeforeConnect}`);
+      if (c.events.OnDataChange) lines.push(`${indent}  OnDataChange = ${c.events.OnDataChange}`);
+      if (c.events.OnStateChange) lines.push(`${indent}  OnStateChange = ${c.events.OnStateChange}`);
 
       renderChildren(c.id, `${indent}  `);
       lines.push(`${indent}end`);
@@ -942,9 +1030,36 @@ function buildFullPascalTemplate(project: DelphiProject): string {
     .join('\n\n');
 
   const hasInterBase = project.components.some((c) => c.type.startsWith('TIB'));
-  const usesList = hasInterBase
-    ? `  Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,\n  Dialogs, StdCtrls, ExtCtrls, ComCtrls, Buttons, Grids, DB, IBCustomDataSet,\n  IBDatabase, IBQuery, IBTable, IBSQL, IBStoredProc, IBUpdateSQL;`
-    : `  Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,\n  Dialogs, StdCtrls, ExtCtrls, ComCtrls, Buttons, Grids;`;
+  const hasDbExpress = project.components.some(
+    (c) => COMPONENT_REGISTRY[c.type]?.paletteCategory === 'dbExpress'
+  );
+  const hasDataAccess = project.components.some(
+    (c) => COMPONENT_REGISTRY[c.type]?.paletteCategory === 'Data Access'
+  );
+  const hasDataControls = project.components.some(
+    (c) => COMPONENT_REGISTRY[c.type]?.paletteCategory === 'Data Controls'
+  );
+  const hasDbGrid = project.components.some((c) => c.type === 'TDBGrid');
+  const extraUnits: string[] = [];
+  if (hasInterBase || hasDataAccess || hasDataControls || hasDbExpress) extraUnits.push('DB');
+  if (hasDataAccess) extraUnits.push('DBClient', 'Provider', 'XMLTransform');
+  if (hasDataControls) extraUnits.push('DBCtrls');
+  if (hasDbGrid) extraUnits.push('DBGrids');
+  if (hasDbExpress) extraUnits.push('SqlExpr');
+  if (hasInterBase) {
+    extraUnits.push(
+      'IBCustomDataSet',
+      'IBDatabase',
+      'IBQuery',
+      'IBTable',
+      'IBSQL',
+      'IBStoredProc',
+      'IBUpdateSQL'
+    );
+  }
+  const usesList = `  Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,\n  Dialogs, StdCtrls, ExtCtrls, ComCtrls, Buttons, Grids${
+    extraUnits.length > 0 ? `,\n  ${extraUnits.join(', ')}` : ''
+  };`;
 
   return `unit ${project.unitName};
 

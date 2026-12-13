@@ -15,6 +15,28 @@ export type VclComponentType =
   | 'TProgressBar'
   | 'TStringGrid'
   | 'TTimer'
+  | 'TDataSource'
+  | 'TClientDataSet'
+  | 'TDataSetProvider'
+  | 'TXMLTransform'
+  | 'TXMLTransformProvider'
+  | 'TXMLTransformClient'
+  | 'TDBGrid'
+  | 'TDBNavigator'
+  | 'TDBText'
+  | 'TDBEdit'
+  | 'TDBMemo'
+  | 'TDBCheckBox'
+  | 'TDBListBox'
+  | 'TDBComboBox'
+  | 'TDBLookupComboBox'
+  | 'TDBRadioGroup'
+  | 'TSQLConnection'
+  | 'TSQLDataSet'
+  | 'TSQLQuery'
+  | 'TSQLStoredProc'
+  | 'TSQLTable'
+  | 'TSQLMonitor'
   | 'TIBDatabase'
   | 'TIBTransaction'
   | 'TIBTable'
@@ -24,7 +46,15 @@ export type VclComponentType =
   | 'TIBStoredProc'
   | 'TIBUpdateSQL';
 
-export type PaletteCategory = 'Standard' | 'Additional' | 'Win32' | 'System' | 'InterBase';
+export type PaletteCategory =
+  | 'Standard'
+  | 'Additional'
+  | 'Win32'
+  | 'System'
+  | 'Data Access'
+  | 'Data Controls'
+  | 'dbExpress'
+  | 'InterBase';
 
 export interface VclFontConfig {
   name: string;
@@ -64,6 +94,16 @@ export interface VclComponent {
   sql?: string[];
   connected?: boolean;
   active?: boolean;
+  dataSet?: string;
+  autoEdit?: boolean;
+  providerName?: string;
+  fileName?: string;
+  dataSource?: string;
+  dataField?: string;
+  connectionName?: string;
+  driverName?: string;
+  sqlConnection?: string;
+  storedProcName?: string;
   font?: VclFontConfig;
   events: {
     OnClick?: string;
@@ -73,6 +113,8 @@ export interface VclComponent {
     OnTimer?: string;
     AfterOpen?: string;
     BeforeConnect?: string;
+    OnDataChange?: string;
+    OnStateChange?: string;
   };
 }
 

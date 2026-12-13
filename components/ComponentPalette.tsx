@@ -2,21 +2,29 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   AlignLeft,
+  ArrowRightLeft,
+  Braces,
   CheckSquare,
   CircleDot,
   Clock,
   Columns,
   Database,
+  FileCode2,
   FileSpreadsheet,
+  FolderSync,
   Gauge,
   GitCommitHorizontal,
   LayoutPanelTop,
+  Link2,
   List,
   MousePointer,
   PlayCircle,
+  Plug,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Square,
   Table,
   Terminal,
@@ -50,6 +58,28 @@ const PALETTE_ITEMS: PaletteItem[] = [
   { type: 'TStringGrid', shortLabel: 'StringGrid', description: 'Grade tabular de strings (TStringGrid)', category: 'Additional', icon: <Table className="w-4 h-4" /> },
   { type: 'TProgressBar', shortLabel: 'Progress', description: 'Barra de progresso Win32 (TProgressBar)', category: 'Win32', icon: <Gauge className="w-4 h-4" /> },
   { type: 'TTimer', shortLabel: 'Timer', description: 'Temporizador assíncrono OnTimer (TTimer)', category: 'System', icon: <Clock className="w-4 h-4" /> },
+  { type: 'TDataSource', shortLabel: 'DataSource', description: 'Liga controles visuais a um DataSet (TDataSource)', category: 'Data Access', icon: <Link2 className="w-4 h-4" /> },
+  { type: 'TClientDataSet', shortLabel: 'ClientDS', description: 'DataSet em memória / pacote local (TClientDataSet)', category: 'Data Access', icon: <FileSpreadsheet className="w-4 h-4" /> },
+  { type: 'TDataSetProvider', shortLabel: 'DSProvider', description: 'Provedor de pacotes entre DataSet e ClientDataSet (TDataSetProvider)', category: 'Data Access', icon: <ArrowRightLeft className="w-4 h-4" /> },
+  { type: 'TXMLTransform', shortLabel: 'XMLTrans', description: 'Conversor XML/Pacote de dados (TXMLTransform)', category: 'Data Access', icon: <FileCode2 className="w-4 h-4" /> },
+  { type: 'TXMLTransformProvider', shortLabel: 'XMLProv', description: 'Provedor XML bidirecional (TXMLTransformProvider)', category: 'Data Access', icon: <FolderSync className="w-4 h-4" /> },
+  { type: 'TXMLTransformClient', shortLabel: 'XMLClient', description: 'Cliente de transformação XML (TXMLTransformClient)', category: 'Data Access', icon: <Braces className="w-4 h-4" /> },
+  { type: 'TDBGrid', shortLabel: 'DBGrid', description: 'Grade tabular ligada a DataSource (TDBGrid)', category: 'Data Controls', icon: <Table className="w-4 h-4" /> },
+  { type: 'TDBNavigator', shortLabel: 'DBNav', description: 'Barra de navegação de registros (TDBNavigator)', category: 'Data Controls', icon: <SlidersHorizontal className="w-4 h-4" /> },
+  { type: 'TDBText', shortLabel: 'DBText', description: 'Rótulo somente leitura ligado a campo (TDBText)', category: 'Data Controls', icon: <Type className="w-4 h-4" /> },
+  { type: 'TDBEdit', shortLabel: 'DBEdit', description: 'Caixa de edição ligada a DataField (TDBEdit)', category: 'Data Controls', icon: <AlignLeft className="w-4 h-4" /> },
+  { type: 'TDBMemo', shortLabel: 'DBMemo', description: 'Memo multi-linha ligado a campo (TDBMemo)', category: 'Data Controls', icon: <Columns className="w-4 h-4" /> },
+  { type: 'TDBCheckBox', shortLabel: 'DBCheck', description: 'Caixa de seleção ligada a campo booleano (TDBCheckBox)', category: 'Data Controls', icon: <CheckSquare className="w-4 h-4" /> },
+  { type: 'TDBListBox', shortLabel: 'DBListBox', description: 'Lista ligada a DataField (TDBListBox)', category: 'Data Controls', icon: <List className="w-4 h-4" /> },
+  { type: 'TDBComboBox', shortLabel: 'DBCombo', description: 'Caixa suspensa ligada a campo (TDBComboBox)', category: 'Data Controls', icon: <LayoutPanelTop className="w-4 h-4" /> },
+  { type: 'TDBLookupComboBox', shortLabel: 'DBLookup', description: 'Combo de pesquisa em tabela auxiliar (TDBLookupComboBox)', category: 'Data Controls', icon: <Search className="w-4 h-4" /> },
+  { type: 'TDBRadioGroup', shortLabel: 'DBRadioGrp', description: 'Grupo de opções ligado a DataField (TDBRadioGroup)', category: 'Data Controls', icon: <CircleDot className="w-4 h-4" /> },
+  { type: 'TSQLConnection', shortLabel: 'SQLConn', description: 'Conexão unidirecional dbExpress (TSQLConnection)', category: 'dbExpress', icon: <Plug className="w-4 h-4" /> },
+  { type: 'TSQLDataSet', shortLabel: 'SQLDataSet', description: 'DataSet SQL genérico dbExpress (TSQLDataSet)', category: 'dbExpress', icon: <FileSpreadsheet className="w-4 h-4" /> },
+  { type: 'TSQLQuery', shortLabel: 'SQLQuery', description: 'Consulta SQL unidirecional dbExpress (TSQLQuery)', category: 'dbExpress', icon: <Database className="w-4 h-4" /> },
+  { type: 'TSQLStoredProc', shortLabel: 'SQLProc', description: 'Stored Procedure dbExpress (TSQLStoredProc)', category: 'dbExpress', icon: <PlayCircle className="w-4 h-4" /> },
+  { type: 'TSQLTable', shortLabel: 'SQLTable', description: 'Tabela dbExpress (TSQLTable)', category: 'dbExpress', icon: <Table className="w-4 h-4" /> },
+  { type: 'TSQLMonitor', shortLabel: 'SQLMon', description: 'Monitor de rastreamento SQL dbExpress (TSQLMonitor)', category: 'dbExpress', icon: <Activity className="w-4 h-4" /> },
   { type: 'TIBTable', shortLabel: 'IBTable', description: 'Tabela InterBase Express (TIBTable)', category: 'InterBase', icon: <Table className="w-4 h-4" /> },
   { type: 'TIBQuery', shortLabel: 'IBQuery', description: 'Consulta SQL InterBase Express (TIBQuery)', category: 'InterBase', icon: <FileSpreadsheet className="w-4 h-4" /> },
   { type: 'TIBStoredProc', shortLabel: 'IBProc', description: 'Stored Procedure InterBase (TIBStoredProc)', category: 'InterBase', icon: <PlayCircle className="w-4 h-4" /> },
@@ -101,7 +131,7 @@ export default function ComponentPalette({
       aria-label="Tool Palette"
       className="bg-ide-elevated border-b border-ide-border shrink-0 select-none"
     >
-      {/* Linha 1: Abas clássicas Delphi 7 (Standard, Additional, Win32, System, InterBase) + Busca rápida */}
+      {/* Linha 1: Abas clássicas Delphi 7 (Standard, Additional, Win32, System, Data Access, Data Controls, dbExpress, InterBase) + Busca rápida */}
       <div className="px-2 sm:px-3 pt-1 border-b border-ide-border flex flex-wrap items-center justify-between gap-2">
         <div role="tablist" aria-label="Categorias da paleta de componentes" className="flex items-center gap-0.5 overflow-x-auto">
           {PALETTE_CATEGORIES.map((cat) => {

@@ -50,13 +50,25 @@ const PROPERTY_HINTS: Record<string, string> = {
   Position: 'Valor atual preenchido na barra de progresso (TProgressBar).',
   Max: 'Valor máximo da escala de progresso.',
   'Interval (ms)': 'Intervalo em milissegundos entre disparos do evento OnTimer.',
-  DatabaseName: 'Caminho ou alias do banco InterBase (.GDB / .FDB).',
-  Connected: 'Indica se a conexão com o servidor InterBase está aberta.',
-  TableName: 'Nome da tabela associada ao dataset TIBTable.',
-  Active: 'Define se a transação ou consulta SQL está ativa.',
-  SQL: 'Instrução SQL executada pelo componente InterBase.',
-  Lines: 'Linhas de texto exibidas dentro do TMemo.',
-  Items: 'Lista de opções disponíveis no TListBox ou TComboBox.',
+  DatabaseName: 'Caminho ou alias do banco de dados (.GDB / .FDB / servidor).',
+  Connected: 'Indica se a conexão com o servidor de banco está aberta.',
+  ConnectionName: 'Nome da configuração de conexão dbExpress (ex.: IBConnection).',
+  DriverName: 'Driver dbExpress utilizado (ex.: Interbase, Firebird, MySQL, Oracle).',
+  SQLConnection: 'Componente TSQLConnection usado para comunicação com o banco.',
+  StoredProcName: 'Nome da Stored Procedure executada pelo componente.',
+  CommandText: 'Comando SQL ou instrução executada pelo TSQLDataSet.',
+  TableName: 'Nome da tabela associada ao dataset TIBTable ou TSQLTable.',
+  Active: 'Define se a transação, consulta SQL ou DataSet está ativo.',
+  SQL: 'Instrução SQL executada pelo componente.',
+  DataSet: 'Componente DataSet (TIB*, TSQL*, TClientDataSet) ligado a este componente.',
+  AutoEdit: 'Entra automaticamente em modo de edição quando controles vinculados são alterados.',
+  ProviderName: 'Nome do TDataSetProvider ou TXMLTransformProvider de origem.',
+  FileName: 'Arquivo XML/CDS/Log associado ao componente.',
+  DataSource: 'Componente TDataSource que alimenta este controle visual de dados.',
+  DataField: 'Nome da coluna/campo da tabela vinculada (ex.: NOME, CIDADE).',
+  ReadOnly: 'Impede edição direta do conteúdo pelo usuário em tempo de execução.',
+  Lines: 'Linhas de texto exibidas dentro do TMemo ou TDBMemo.',
+  Items: 'Lista de opções disponíveis no controle.',
   Unit: 'Arquivo .PAS associado a este formulário.',
 };
 
@@ -493,21 +505,31 @@ export default function ObjectInspector({
                         )}
                       {(selectedComp.type === 'TListBox' ||
                         selectedComp.type === 'TComboBox' ||
-                        selectedComp.type === 'TMemo') &&
+                        selectedComp.type === 'TMemo' ||
+                        selectedComp.type === 'TDBListBox' ||
+                        selectedComp.type === 'TDBComboBox' ||
+                        selectedComp.type === 'TDBLookupComboBox' ||
+                        selectedComp.type === 'TDBRadioGroup' ||
+                        selectedComp.type === 'TDBMemo') &&
                         renderRow(
-                          selectedComp.type === 'TMemo' ? 'Lines' : 'Items',
+                          selectedComp.type === 'TMemo' || selectedComp.type === 'TDBMemo'
+                            ? 'Lines'
+                            : 'Items',
                           <textarea
                             rows={3}
                             disabled={isRunning}
                             value={
-                              (selectedComp.type === 'TMemo'
+                              (selectedComp.type === 'TMemo' || selectedComp.type === 'TDBMemo'
                                 ? selectedComp.lines
                                 : selectedComp.items
                               )?.join('\n') ?? ''
                             }
                             onChange={(e) => {
                               const arr = e.target.value.split('\n');
-                              if (selectedComp.type === 'TMemo') {
+                              if (
+                                selectedComp.type === 'TMemo' ||
+                                selectedComp.type === 'TDBMemo'
+                              ) {
                                 onUpdateComponent(selectedComp.id, { lines: arr });
                               } else {
                                 onUpdateComponent(selectedComp.id, { items: arr });
@@ -761,6 +783,392 @@ export default function ObjectInspector({
                       )}
                     </>
                   )}
+
+                  {(selectedComp.type === 'TDataSource' ||
+                    selectedComp.type === 'TClientDataSet' ||
+                    selectedComp.type === 'TDataSetProvider' ||
+                    selectedComp.type.startsWith('TXMLTransform')) && (
+                    <>
+                      {renderGroupHeader('Data Access')}
+                      {!collapsedGroups['Data Access'] && (
+                        <>
+                          {(selectedComp.type === 'TDataSource' ||
+                            selectedComp.type === 'TDataSetProvider') &&
+                            renderRow(
+                              'DataSet',
+                              <select
+                                disabled={isRunning}
+                                value={selectedComp.dataSet ?? ''}
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, {
+                                    dataSet: e.target.value,
+                                  })
+                                }
+                                className={`${INPUT_CLASS} cursor-pointer`}
+                              >
+                                <option value="">(nenhum)</option>
+                                {project.components
+                                  .filter(
+                                    (c) =>
+                                      c.type === 'TIBTable' ||
+                                      c.type === 'TIBQuery' ||
+                                      c.type === 'TIBDataSet' ||
+                                      c.type === 'TIBStoredProc' ||
+                                      c.type === 'TSQLDataSet' ||
+                                      c.type === 'TSQLQuery' ||
+                                      c.type === 'TSQLStoredProc' ||
+                                      c.type === 'TSQLTable' ||
+                                      c.type === 'TClientDataSet'
+                                  )
+                                  .map((ds) => (
+                                    <option key={ds.id} value={ds.name}>
+                                      {ds.name} ({ds.type})
+                                    </option>
+                                  ))}
+                              </select>
+                            )}
+                          {selectedComp.type === 'TDataSource' &&
+                            renderRow(
+                              'AutoEdit',
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer py-0.5">
+                                <input
+                                  type="checkbox"
+                                  disabled={isRunning}
+                                  checked={selectedComp.autoEdit ?? true}
+                                  onChange={(e) =>
+                                    onUpdateComponent(selectedComp.id, {
+                                      autoEdit: e.target.checked,
+                                    })
+                                  }
+                                  className="accent-ide-accent"
+                                />
+                                <span>{selectedComp.autoEdit ?? true ? 'True' : 'False'}</span>
+                              </label>
+                            )}
+                          {selectedComp.type === 'TClientDataSet' &&
+                            renderRow(
+                              'Active',
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer py-0.5">
+                                <input
+                                  type="checkbox"
+                                  disabled={isRunning}
+                                  checked={Boolean(selectedComp.active)}
+                                  onChange={(e) =>
+                                    onUpdateComponent(selectedComp.id, {
+                                      active: e.target.checked,
+                                    })
+                                  }
+                                  className="accent-ide-accent"
+                                />
+                                <span>{selectedComp.active ? 'True' : 'False'}</span>
+                              </label>
+                            )}
+                          {(selectedComp.type === 'TClientDataSet' ||
+                            selectedComp.type === 'TXMLTransformClient') &&
+                            renderRow(
+                              'ProviderName',
+                              <select
+                                disabled={isRunning}
+                                value={selectedComp.providerName ?? ''}
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, {
+                                    providerName: e.target.value,
+                                  })
+                                }
+                                className={`${INPUT_CLASS} cursor-pointer`}
+                              >
+                                <option value="">(nenhum)</option>
+                                {project.components
+                                  .filter(
+                                    (c) =>
+                                      c.type === 'TDataSetProvider' ||
+                                      c.type === 'TXMLTransformProvider'
+                                  )
+                                  .map((prov) => (
+                                    <option key={prov.id} value={prov.name}>
+                                      {prov.name} ({prov.type})
+                                    </option>
+                                  ))}
+                              </select>
+                            )}
+                          {(selectedComp.type === 'TClientDataSet' ||
+                            selectedComp.type === 'TXMLTransform' ||
+                            selectedComp.type === 'TXMLTransformProvider') &&
+                            renderRow(
+                              'FileName',
+                              <input
+                                type="text"
+                                disabled={isRunning}
+                                value={selectedComp.fileName ?? ''}
+                                placeholder="Ex.: dados.xml"
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, {
+                                    fileName: e.target.value,
+                                  })
+                                }
+                                className={INPUT_CLASS}
+                              />
+                            )}
+                        </>
+                      )}
+                    </>
+                  )}
+
+                  {selectedComp.type.startsWith('TDB') && (
+                    <>
+                      {renderGroupHeader('Data Controls')}
+                      {!collapsedGroups['Data Controls'] && (
+                        <>
+                          {renderRow(
+                            'DataSource',
+                            <select
+                              disabled={isRunning}
+                              value={selectedComp.dataSource ?? ''}
+                              onChange={(e) =>
+                                onUpdateComponent(selectedComp.id, {
+                                  dataSource: e.target.value,
+                                })
+                              }
+                              className={`${INPUT_CLASS} cursor-pointer`}
+                            >
+                              <option value="">(nenhum)</option>
+                              {project.components
+                                .filter((c) => c.type === 'TDataSource')
+                                .map((ds) => (
+                                  <option key={ds.id} value={ds.name}>
+                                    {ds.name} (TDataSource)
+                                  </option>
+                                ))}
+                            </select>
+                          )}
+                          {selectedComp.type !== 'TDBGrid' &&
+                            selectedComp.type !== 'TDBNavigator' &&
+                            renderRow(
+                              'DataField',
+                              <input
+                                type="text"
+                                disabled={isRunning}
+                                value={selectedComp.dataField ?? ''}
+                                placeholder="Ex.: NOME"
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, {
+                                    dataField: e.target.value,
+                                  })
+                                }
+                                className={INPUT_CLASS}
+                              />
+                            )}
+                          {(selectedComp.type === 'TDBGrid' ||
+                            selectedComp.type === 'TDBEdit' ||
+                            selectedComp.type === 'TDBMemo') &&
+                            renderRow(
+                              'ReadOnly',
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer py-0.5">
+                                <input
+                                  type="checkbox"
+                                  disabled={isRunning}
+                                  checked={Boolean(selectedComp.readOnly)}
+                                  onChange={(e) =>
+                                    onUpdateComponent(selectedComp.id, {
+                                      readOnly: e.target.checked,
+                                    })
+                                  }
+                                  className="accent-ide-accent"
+                                />
+                                <span>{selectedComp.readOnly ? 'True' : 'False'}</span>
+                              </label>
+                            )}
+                        </>
+                      )}
+                    </>
+                  )}
+
+                  {selectedComp.type.startsWith('TSQL') && (
+                    <>
+                      {renderGroupHeader('dbExpress')}
+                      {!collapsedGroups['dbExpress'] && (
+                        <>
+                          {selectedComp.type === 'TSQLConnection' && (
+                            <>
+                              {renderRow(
+                                'ConnectionName',
+                                <input
+                                  type="text"
+                                  disabled={isRunning}
+                                  value={selectedComp.connectionName ?? ''}
+                                  placeholder="Ex.: IBConnection"
+                                  onChange={(e) =>
+                                    onUpdateComponent(selectedComp.id, {
+                                      connectionName: e.target.value,
+                                    })
+                                  }
+                                  className={INPUT_CLASS}
+                                />
+                              )}
+                              {renderRow(
+                                'DriverName',
+                                <select
+                                  disabled={isRunning}
+                                  value={selectedComp.driverName ?? 'Interbase'}
+                                  onChange={(e) =>
+                                    onUpdateComponent(selectedComp.id, {
+                                      driverName: e.target.value,
+                                    })
+                                  }
+                                  className={`${INPUT_CLASS} cursor-pointer`}
+                                >
+                                  {['Interbase', 'Firebird', 'MySQL', 'Oracle', 'MSSQL', 'Informix', 'DB2'].map(
+                                    (drv) => (
+                                      <option key={drv} value={drv}>
+                                        {drv}
+                                      </option>
+                                    )
+                                  )}
+                                </select>
+                              )}
+                              {renderRow(
+                                'DatabaseName',
+                                <input
+                                  type="text"
+                                  disabled={isRunning}
+                                  value={selectedComp.databaseName ?? ''}
+                                  onChange={(e) =>
+                                    onUpdateComponent(selectedComp.id, {
+                                      databaseName: e.target.value,
+                                    })
+                                  }
+                                  className={INPUT_CLASS}
+                                />
+                              )}
+                              {renderRow(
+                                'Connected',
+                                <label className="inline-flex items-center gap-1.5 cursor-pointer py-0.5">
+                                  <input
+                                    type="checkbox"
+                                    disabled={isRunning}
+                                    checked={Boolean(selectedComp.connected)}
+                                    onChange={(e) =>
+                                      onUpdateComponent(selectedComp.id, {
+                                        connected: e.target.checked,
+                                      })
+                                    }
+                                    className="accent-ide-accent"
+                                  />
+                                  <span>{selectedComp.connected ? 'True' : 'False'}</span>
+                                </label>
+                              )}
+                            </>
+                          )}
+
+                          {selectedComp.type !== 'TSQLConnection' &&
+                            renderRow(
+                              'SQLConnection',
+                              <select
+                                disabled={isRunning}
+                                value={selectedComp.sqlConnection ?? ''}
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, {
+                                    sqlConnection: e.target.value,
+                                  })
+                                }
+                                className={`${INPUT_CLASS} cursor-pointer`}
+                              >
+                                <option value="">(nenhum)</option>
+                                {project.components
+                                  .filter((c) => c.type === 'TSQLConnection')
+                                  .map((conn) => (
+                                    <option key={conn.id} value={conn.name}>
+                                      {conn.name} (TSQLConnection)
+                                    </option>
+                                  ))}
+                              </select>
+                            )}
+
+                          {selectedComp.type === 'TSQLTable' &&
+                            renderRow(
+                              'TableName',
+                              <input
+                                type="text"
+                                disabled={isRunning}
+                                value={selectedComp.tableName ?? ''}
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, { tableName: e.target.value })
+                                }
+                                className={INPUT_CLASS}
+                              />
+                            )}
+
+                          {selectedComp.type === 'TSQLStoredProc' &&
+                            renderRow(
+                              'StoredProcName',
+                              <input
+                                type="text"
+                                disabled={isRunning}
+                                value={selectedComp.storedProcName ?? ''}
+                                placeholder="Ex.: SP_CLIENTES"
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, {
+                                    storedProcName: e.target.value,
+                                  })
+                                }
+                                className={INPUT_CLASS}
+                              />
+                            )}
+
+                          {(selectedComp.type === 'TSQLDataSet' ||
+                            selectedComp.type === 'TSQLQuery') &&
+                            renderRow(
+                              selectedComp.type === 'TSQLDataSet' ? 'CommandText' : 'SQL',
+                              <textarea
+                                rows={3}
+                                disabled={isRunning}
+                                value={(selectedComp.sql ?? []).join('\n')}
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, {
+                                    sql: e.target.value.split('\n'),
+                                  })
+                                }
+                                className="w-full text-[11px] bg-ide-surface border border-ide-border rounded-[2px] p-1 text-ide-text focus:border-ide-accent focus:outline-none"
+                              />
+                            )}
+
+                          {selectedComp.type === 'TSQLMonitor' &&
+                            renderRow(
+                              'FileName',
+                              <input
+                                type="text"
+                                disabled={isRunning}
+                                value={selectedComp.fileName ?? ''}
+                                placeholder="Ex.: dbxtrace.log"
+                                onChange={(e) =>
+                                  onUpdateComponent(selectedComp.id, {
+                                    fileName: e.target.value,
+                                  })
+                                }
+                                className={INPUT_CLASS}
+                              />
+                            )}
+
+                          {selectedComp.type !== 'TSQLConnection' &&
+                            renderRow(
+                              'Active',
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer py-0.5">
+                                <input
+                                  type="checkbox"
+                                  disabled={isRunning}
+                                  checked={Boolean(selectedComp.active)}
+                                  onChange={(e) =>
+                                    onUpdateComponent(selectedComp.id, { active: e.target.checked })
+                                  }
+                                  className="accent-ide-accent"
+                                />
+                                <span>{selectedComp.active ? 'True' : 'False'}</span>
+                              </label>
+                            )}
+                        </>
+                      )}
+                    </>
+                  )}
                 </>
               )}
             </tbody>
@@ -785,12 +1193,24 @@ export default function ObjectInspector({
                     ...(selectedComp.type === 'TTimer'
                       ? [{ key: 'OnTimer', label: 'OnTimer' }]
                       : []),
-                    ...(selectedComp.type === 'TIBDatabase'
+                    ...(selectedComp.type === 'TDataSource'
+                      ? [
+                          { key: 'OnDataChange', label: 'OnDataChange' },
+                          { key: 'OnStateChange', label: 'OnStateChange' },
+                        ]
+                      : []),
+                    ...(selectedComp.type === 'TIBDatabase' ||
+                    selectedComp.type === 'TSQLConnection'
                       ? [{ key: 'BeforeConnect', label: 'BeforeConnect' }]
                       : []),
                     ...(selectedComp.type === 'TIBTable' ||
                     selectedComp.type === 'TIBQuery' ||
-                    selectedComp.type === 'TIBDataSet'
+                    selectedComp.type === 'TIBDataSet' ||
+                    selectedComp.type === 'TClientDataSet' ||
+                    selectedComp.type === 'TSQLDataSet' ||
+                    selectedComp.type === 'TSQLQuery' ||
+                    selectedComp.type === 'TSQLStoredProc' ||
+                    selectedComp.type === 'TSQLTable'
                       ? [{ key: 'AfterOpen', label: 'AfterOpen' }]
                       : []),
                   ] as { key: keyof VclComponent['events']; label: string }[]
